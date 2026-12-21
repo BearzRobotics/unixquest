@@ -284,3 +284,69 @@ test "removeLab itself refuses a link even when its caller forgot to check" {
 	assert(file.read(path.join(w.outside, "canary.txt")) == "precious")
 	assert(w.b.removeLab("../x") != null && w.b.removeLab(null) != null)
 }
+
+# ---- schema 2: folders as fixtures --------------------------------------------
+
+fn dir(p, mode = "0755") { return {path: p, mode: mode, kind: "dir"} }
+
+test "setup creates starting folders with their modes, including locked ones, and nesting" {
+	var w = world()
+	var lab = newLab(w)
+	var work = path.join(w.root, lab, "work")
+	var r = w.b.setup(lab, [dir("inbox", "0750"), dir("inbox/deep", "0700"), dir("empty", "0755"), dir("locked", "0555"),
+		fx("inbox/a.txt", "0644", "a"), fx("locked/in.txt", "0644", "inside a locked folder"), fx("docs/b.txt", "0600", "b")])
+	assert(r.status == "ok", json.stringify(r))
+	assert(perms(path.join(work, "inbox")) == "0750" && perms(path.join(work, "inbox", "deep")) == "0700")
+	assert(perms(path.join(work, "empty")) == "0755" && path.type(path.join(work, "empty")) == "dir" && len(file.list(path.join(work, "empty"))) == 0)
+	assert(perms(path.join(work, "locked")) == "0555", "a folder locked against writing still got its file first")
+	assert(file.read(path.join(work, "locked", "in.txt")) == "inside a locked folder")
+	assert(perms(path.join(work, "docs")) == "0755", "a folder that only exists because a file is inside it")
+	assert(canariesIntact(w))
+	assert(w.b.close(lab).status == "ok" && path.type(path.join(w.root, lab)) == null, "a lab with locked folders is still removed")
+}
+
+test "folders that only exist because a file is inside get a fixed mode whatever the umask" {
+	var w = world()
+	# The helper runs under umask 002, as users on FenrirOS do, and prints the modes.
+	var r = capture(sh -c 'umask 002; exec "$0" "$1" "$2"' ${sys.exe()} ${sys.scriptDir()}/bwrap-umask-helper.dksh ${w.root})
+	assert(r.status == 0 && text.trim(r.out) == "0755 0755 0755 0700", "${json.stringify(r)}")
+	assert(canariesIntact(w))
+}
+
+test "reset puts folders and their modes back, and removes what the learner added" {
+	var w = world()
+	var lab = newLab(w)
+	var work = path.join(w.root, lab, "work")
+	assert(w.b.setup(lab, [dir("private", "0700"), dir("empty"), fx("private/k.txt", "0600", "k")]).status == "ok")
+	sh -c 'chmod 0755 "$1"/private && rmdir "$1"/empty && mkdir "$1"/extra && ln -s private "$1"/lnk' sh ${work}
+	var r = w.b.reset(lab)
+	assert(r.status == "ok", json.stringify(r))
+	assert(perms(path.join(work, "private")) == "0700" && path.type(path.join(work, "empty")) == "dir")
+	assert(path.type(path.join(work, "extra")) == null && path.type(path.join(work, "lnk")) == null)
+	assert(w.b.close(lab).status == "ok")
+}
+
+test "folder fixtures that are malformed or conflicting are refused before anything is written" {
+	var w = world()
+	var cases = [
+		[[{path: "a", mode: "0755", kind: "dir", content: "no content allowed"}], "cannot have content"],
+		[[{path: "a", mode: "0755", kind: "socket"}], "kind must be"],
+		[[dir("a"), dir("a")], "duplicate"],
+		[[dir("a"), fx("a", "0644", "x")], "duplicate"],
+		[[fx("a", "0644", "x"), dir("a/b")], "both a file and a folder"],
+		[[dir("../escape")], "unsafe"],
+		[[dir("/abs")], "unsafe"],
+		[[dir("a", "4755")], "mode must be"],
+		[[dir("a", "755x")], "mode must be"],
+		[[dir("a", 755)], "mode must be"],
+	]
+	for (c in cases) {
+		var lab = newLab(w)
+		var r = w.b.setup(lab, c[0])
+		assert(r.status == "invalid" && text.contains(r.diagnostics[0], c[1]), "${json.stringify(c[0])} -> ${json.stringify(r)}")
+		assert(len(file.list(path.join(w.root, lab, "work"))) == 0, "nothing was written")
+		w.b.close(lab)
+	}
+	assert(bw.checkFixtures([dir("a"), dir("a/b"), fx("a/b/c.txt", "0644", "c")]) == null, "a folder may be above files and other folders")
+	assert(canariesIntact(w))
+}

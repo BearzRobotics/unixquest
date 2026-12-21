@@ -67,10 +67,12 @@ pub class Session {
 		}
 	}
 
-	# Build fixture records {path, mode, content} from the pack. Contents are
+	# Build fixture records from the pack: files {path, mode, content} and, for a
+	# schema 2 lesson, starting folders {path, mode, kind: "dir"}. Contents are
 	# read here; the backend never receives host paths.
 	fn fixtures() {
 		var out = []
+		for (d in self.manifest["directories"] orelse []) { list.push(out, {path: d.path, mode: d.mode, kind: "dir"}) }
 		for (f in self.manifest["fixtures"] orelse []) {
 			var p = path.join(self.lessonDir, "fixtures", f.source)
 			if (path.type(p) != "file" || path.stat(p).size > MAX_FIXTURE_BYTES) { return null }

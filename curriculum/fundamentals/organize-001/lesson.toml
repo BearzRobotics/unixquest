@@ -1,0 +1,87 @@
+schema_version = 2
+
+[lesson]
+id = "organize-001"
+title = "Sort out a messy folder"
+category = "fundamentals"
+revision = 1
+difficulty = 2
+xp = 125
+estimated_minutes = 20
+shells = ["bash", "dksh"]
+prerequisites = ["files-001"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+
+[[directories]]
+path = "docs"
+mode = "0755"
+
+[[fixtures]]
+source = "invoice-march.txt"
+path = "invoice-march.txt"
+mode = "0644"
+
+[[fixtures]]
+source = "invoice-april.txt"
+path = "invoice-april.txt"
+mode = "0644"
+
+[[fixtures]]
+source = "draft.txt"
+path = "draft.txt"
+mode = "0644"
+
+[[fixtures]]
+source = "scratch.tmp"
+path = "scratch.tmp"
+mode = "0644"
+
+[[fixtures]]
+source = "photos.txt"
+path = "photos.txt"
+mode = "0644"
+
+[[objectives]]
+id = "march-in-docs"
+description = "Put invoice-march.txt in the folder docs."
+check = { type = "file_contents", path = "docs/invoice-march.txt", text = "March invoice: 120.\n" }
+
+[[objectives]]
+id = "april-in-docs"
+description = "Put invoice-april.txt in the folder docs."
+check = { type = "file_contents", path = "docs/invoice-april.txt", text = "April invoice: 95.\n" }
+
+[[objectives]]
+id = "march-moved"
+description = "invoice-march.txt must no longer be in the top folder (it was moved, not copied)."
+check = { type = "file_absent", path = "invoice-march.txt" }
+
+[[objectives]]
+id = "april-moved"
+description = "invoice-april.txt must no longer be in the top folder."
+check = { type = "file_absent", path = "invoice-april.txt" }
+
+[[objectives]]
+id = "draft-renamed"
+description = "Rename draft.txt to final.txt."
+check = { type = "file_contents", path = "final.txt", text = "Final text of the letter.\n" }
+
+[[objectives]]
+id = "draft-gone"
+description = "draft.txt must be gone after the rename."
+check = { type = "file_absent", path = "draft.txt" }
+
+[[objectives]]
+id = "scratch-removed"
+description = "Delete scratch.tmp."
+check = { type = "file_absent", path = "scratch.tmp" }
+
+[[objectives]]
+id = "photos-kept"
+description = "Leave photos.txt exactly where it is."
+check = { type = "file_contents", path = "photos.txt", text = "Holiday photo list.\n" }

@@ -152,18 +152,25 @@ pub fn validId(id) { return type(id) == "string" && regex(ID_PATTERN).match(id) 
 pub fn checkFixtures(fixtures) {
 	if (type(fixtures) != "array" || len(fixtures) > MAX_FIXTURES) { return "too many fixtures or not a list" }
 	var seen = {}
+	var files = []
 	var total = 0
 	for (f in fixtures) {
 		if (type(f) != "map") { return "a fixture is not a table" }
 		if (!content.safeRelPath(f["path"] orelse null)) { return "unsafe fixture path" }
 		if (type(f["mode"] orelse null) != "string" || regex(MODE_PATTERN).match(f["mode"]) == null) { return "fixture mode must be three octal digits, with no setuid, setgid or sticky bit" }
-		if (type(f["content"] orelse null) != "string" || len(f["content"]) > MAX_FILE) { return "fixture content must be text of at most 65536 bytes" }
+		var kind = f["kind"] orelse "file"
+		if (kind != "file" && kind != "dir") { return "fixture kind must be file or dir" }
+		if (kind == "file") {
+			if (type(f["content"] orelse null) != "string" || len(f["content"]) > MAX_FILE) { return "fixture content must be text of at most 65536 bytes" }
+			total += len(f["content"])
+			list.push(files, f["path"])
+		} else if (f["content"] != null) { return "a folder fixture cannot have content" }
 		if (list.contains(list.keys(seen), f["path"])) { return "duplicate fixture path" }
 		seen[f["path"]] = true
-		total += len(f["content"])
 	}
 	if (total > MAX_TOTAL) { return "fixtures are too large" }
-	for (a in list.keys(seen)) {
+	# Only a file can be in the way: a folder entry may be the parent of anything.
+	for (a in files) {
 		for (b in list.keys(seen)) {
 			if (text.startsWith(b, "${a}/")) { return "a fixture path is both a file and a folder" }
 		}
@@ -237,6 +244,10 @@ pub class BwrapBackend {
 		if (routes > 0) { return "self-test failed: the sandbox has a network route" }
 		var t4 = h.run([bw] + base + ["--", "/usr/bin/unshare", "-U", "/usr/bin/true"])
 		if (t4.status == 0) { return "self-test failed: nested user namespaces are not blocked" }
+		# The trusted inspector reads a symbolic link's text with `readlink` inside the
+		# read-only sandbox. Without it the link lessons could not be checked.
+		var t5 = h.run([bw] + base + ["--", "/usr/bin/readlink", "/proc/self/exe"])
+		if (t5.status != 0) { return "self-test failed: the readlink program is missing inside the sandbox (it is needed to check symbolic links)" }
 		return null
 	}
 
@@ -344,11 +355,20 @@ pub class BwrapBackend {
 	# workspace is deleted and recreated empty, so nothing is left half written.
 	fn writeFixtures(work, fixtures) {
 		var failed = null
+		var folders = []
 		for (f in fixtures) {
 			if (failed != null) { break }
 			var target = path.join(work, f["path"])
 			var parent = path.dir(target)
 			try {
+				if ((f["kind"] orelse "file") == "dir") {
+					# Created now, given its real mode after everything is written: a
+					# folder without write permission could not hold its files.
+					file.mkdir(target)
+					if (path.type(target) != "dir") { failed = "fixture path conflicts with another" }
+					else { list.push(folders, f) }
+					continue
+				}
 				file.mkdir(parent)
 				if (path.type(parent) != "dir" || path.type(target) != null) { failed = "fixture path conflicts with another" }
 				else {
@@ -357,6 +377,34 @@ pub class BwrapBackend {
 					if (c.status != 0) { failed = "could not set a fixture mode" }
 				}
 			} catch (e) { failed = "could not write a fixture" }
+		}
+		# Folders that exist only because a file is inside them were made by this
+		# process, so they carry the host user's umask. Give them a fixed mode, or what
+		# `ls -ld` shows would depend on the machine (found on FenrirOS, umask 002).
+		if (failed == null) {
+			var explicit = []
+			for (f in folders) { list.push(explicit, f["path"]) }
+			var implicit = []
+			for (f in fixtures) {
+				var parts = text.split(f["path"], "/")
+				for (i in 1..len(parts)) {
+					var up = text.join(parts[0..i], "/")
+					if (!list.contains(explicit, up) && !list.contains(implicit, up)) { list.push(implicit, up) }
+				}
+			}
+			if (len(implicit) > 0) {
+				var targets = []
+				for (up in implicit) { list.push(targets, path.join(work, up)) }
+				var c = self.host.run(["chmod", "0755", "--"] + targets)
+				if (c.status != 0) { failed = "could not set a folder mode" }
+			}
+		}
+		# Deepest first, so a parent is not locked before its children are changed.
+		var ordered = list.sort(folders, fn(a, b) { return len(text.split(b["path"], "/")) - len(text.split(a["path"], "/")) })
+		for (f in ordered) {
+			if (failed != null) { break }
+			var c = self.host.run(["chmod", f["mode"], path.join(work, f["path"])])
+			if (c.status != 0) { failed = "could not set a folder mode" }
 		}
 		if (failed != null) {
 			self.host.run(["chmod", "-R", "u+rwX", work])
@@ -480,7 +528,7 @@ pub class BwrapBackend {
 			return backend.result("invalid", ["unsafe path"], lab, null)
 		}
 		var op = request["op"] orelse null
-		if (op != "stat" && op != "read") { return backend.result("invalid", ["unknown inspect operation"], lab, null) }
+		if (op != "stat" && op != "read" && op != "readlink") { return backend.result("invalid", ["unknown inspect operation"], lab, null) }
 		var h = self.host
 		var bw = h.which("bwrap")
 		if (bw == null || h.which("timeout") == null) { return unavailable("bubblewrap or timeout is missing") }
@@ -513,6 +561,12 @@ pub class BwrapBackend {
 		var kind = m["kind"] orelse null
 		if (!list.contains(["none", "file", "dir", "link", "other"], kind)) { return fail("the inspection gave an unreadable answer") }
 		if (kind == "none") { return backend.result("ok", [], lab, {kind: "none"}) }
+		if (op == "readlink") {
+			if (kind != "link") { return backend.result("ok", [], lab, {kind: kind}) }
+			var target = m["link"] orelse null
+			if (type(target) != "string" || len(target) > 4096) { return fail("the inspection gave an unreadable answer") }
+			return backend.result("ok", [], lab, {kind: "link", link: target})
+		}
 		var perms = m["perms"] orelse null
 		var size = m["size"] orelse null
 		if (type(perms) != "string" || regex('^[0-7]{3,4}$').match(perms) == null || type(size) != "int" || size < 0) {

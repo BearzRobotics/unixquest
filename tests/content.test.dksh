@@ -33,11 +33,15 @@ test "unknown top-level, section and check fields are rejected" {
 }
 
 test "wrong schema version" {
-	var m = good()
-	m.schema_version = 2
-	assert(hasError(content.validateManifest(m), "schema_version"))
-	m.schema_version = "1"
-	assert(hasError(content.validateManifest(m), "schema_version"))
+	for (bad in [0, 3, -1, "1", "2", 2.0, true, null]) {
+		var m = good()
+		m.schema_version = bad
+		assert(hasError(content.validateManifest(m), "schema_version"), "${json.stringify(bad)} should be refused")
+	}
+	# Both 1 and 2 are read; v1 content is valid under v2.
+	var ok2 = good()
+	ok2.schema_version = 2
+	testing.eq(content.validateManifest(ok2), [])
 }
 
 test "bad ids" {
@@ -274,4 +278,108 @@ test "hints are numbered consecutively" {
 		}
 		assert(n >= 3, "${d}: needs at least three hints, found ${n}")
 	}
+}
+
+# ---- schema version 2: new checks and starting folders ----------------------
+
+fn v2() {
+	var m = good()
+	m.schema_version = 2
+	return m
+}
+
+fn withCheck(m, c) { m.objectives[0].check = c ; return m }
+
+test "v2 checks are valid in a v2 manifest and refused in a v1 manifest" {
+	var checks = [
+		{type: "dir_exists", path: "archive"},
+		{type: "dir_mode", path: "private", mode: "0700"},
+		{type: "file_absent", path: "inbox/junk.tmp"},
+		{type: "symlink_target", path: "latest", target: "releases/v2"},
+	]
+	for (c in checks) {
+		testing.eq(content.validateManifest(withCheck(v2(), c)), [], c.type)
+		var m1 = withCheck(good(), c)
+		assert(hasError(content.validateManifest(m1), "`${c.type}` needs schema_version = 2"), "${c.type} in v1: ${content.validateManifest(m1)}")
+	}
+}
+
+test "v2 checks reject missing and unknown fields, and unsafe paths" {
+	var bad = [
+		[{type: "dir_exists"}, "missing field `path`"],
+		[{type: "dir_exists", path: "a", extra: 1}, "unknown field `extra`"],
+		[{type: "dir_mode", path: "a"}, "missing field `mode`"],
+		[{type: "file_absent", path: "a", mode: "0600"}, "unknown field `mode`"],
+		[{type: "symlink_target", path: "a"}, "missing field `target`"],
+		[{type: "dir_exists", path: "/etc"}, "unsafe or invalid path"],
+		[{type: "dir_exists", path: "a/../b"}, "unsafe or invalid path"],
+		[{type: "file_absent", path: ""}, "unsafe or invalid path"],
+		[{type: "file_absent", path: "a//b"}, "unsafe or invalid path"],
+		[{type: "file_absent", path: "a\\b"}, "unsafe or invalid path"],
+		[{type: "file_absent", path: text.repeat("x", 256)}, "unsafe or invalid path"],
+		[{type: "dir_mode", path: "a", mode: "755"}, "four-digit octal"],
+		[{type: "dir_mode", path: "a", mode: "4755"}, "four-digit octal"],
+		[{type: "dir_mode", path: "a", mode: "0789"}, "four-digit octal"],
+		[{type: "dir_mode", path: "a", mode: 755}, "four-digit octal"],
+	]
+	for (b in bad) {
+		var e = content.validateManifest(withCheck(v2(), b[0]))
+		assert(hasError(e, b[1]), "${json.stringify(b[0])} -> ${e}")
+	}
+}
+
+test "symlink_target must be a plain relative path that stays inside the lab" {
+	for (t in ["/etc/passwd", "../outside", "a/../../b", "..", ".", "", "a//b", "a\\b", text.repeat("x", 256), 5, null]) {
+		var e = content.validateManifest(withCheck(v2(), {type: "symlink_target", path: "l", target: t}))
+		assert(len(e) > 0, "${json.stringify(t)} must be refused")
+	}
+	for (t in ["a", "dir/file.txt", "x.y-z_1"]) {
+		testing.eq(content.validateManifest(withCheck(v2(), {type: "symlink_target", path: "l", target: t})), [])
+	}
+}
+
+fn withDirs(m, dirs) { m.directories = dirs ; return m }
+
+test "directories: valid entries, including nesting and a folder above a fixture file" {
+	var m = withDirs(v2(), [{path: "inbox", mode: "0755"}, {path: "inbox/sub", mode: "0700"}, {path: "empty", mode: "0555"}])
+	testing.eq(content.validateManifest(m), [])
+	var m2 = good()
+	m2.schema_version = 2
+	m2.fixtures = [{source: "note.txt", path: "inbox/note.txt", mode: "0644"}]
+	m2.directories = [{path: "inbox", mode: "0755"}]
+	testing.eq(content.validateManifest(m2), [])
+}
+
+test "directories: needs schema 2 and refuses bad shapes" {
+	var m1 = good()
+	m1.directories = [{path: "a", mode: "0755"}]
+	assert(hasError(content.validateManifest(m1), "directories: needs schema_version = 2"), "${content.validateManifest(m1)}")
+	var cases = [
+		["not a list", "directories: must be an array"],
+		[[5], "must be a table"],
+		[[{path: "a"}], "missing field `mode`"],
+		[[{mode: "0755"}], "missing field `path`"],
+		[[{path: "a", mode: "0755", owner: "root"}], "unknown field `owner`"],
+		[[{path: "a", mode: "755"}], "four-digit octal"],
+		[[{path: "a", mode: "1755"}], "four-digit octal"],
+		[[{path: "../a", mode: "0755"}], "unsafe or invalid path"],
+		[[{path: "/a", mode: "0755"}], "unsafe or invalid path"],
+		[[{path: "a", mode: "0755"}, {path: "a", mode: "0700"}], "duplicate directory"],
+	]
+	for (c in cases) {
+		var e = content.validateManifest(withDirs(v2(), c[0]))
+		assert(hasError(e, c[1]), "${json.stringify(c[0])} -> ${e}")
+	}
+}
+
+test "directories: a folder cannot be a fixture file or sit under one; too many are refused" {
+	var m = v2()
+	m.fixtures = [{source: "a.txt", path: "docs/a.txt", mode: "0644"}]
+	m.directories = [{path: "docs/a.txt", mode: "0755"}]
+	assert(hasError(content.validateManifest(m), "conflicts with fixture file"), "${content.validateManifest(m)}")
+	m.directories = [{path: "docs/a.txt/inner", mode: "0755"}]
+	assert(hasError(content.validateManifest(m), "conflicts with fixture file"), "${content.validateManifest(m)}")
+	var many = []
+	for (i in 0..65) { list.push(many, {path: "d${i}", mode: "0755"}) }
+	assert(hasError(content.validateManifest(withDirs(v2(), many)), "more than 64"))
 }

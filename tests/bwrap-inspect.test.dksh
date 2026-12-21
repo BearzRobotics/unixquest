@@ -317,3 +317,106 @@ test "the inspector refuses unsafe paths by itself, even if the host check is by
 		assert(text.contains(r2.out, "bad request"))
 	})
 }
+
+# ---- schema 2: readlink, folders, absence ------------------------------------
+
+fn readlink(w, p) { return w.b.inspect(w.lab, {op: "readlink", path: p}) }
+
+test "readlink returns the stored text of a link without resolving or opening it" {
+	runIf(fn() {
+		var w = world()
+		var canary = path.join(w.outside, "canary.txt")
+		sh -c 'cd "$1" && ln -s releases/v2 rel && ln -s "$2" absolute-canary && ln -s nowhere dangling && ln -s loop loop && ln -s hello.txt to-file && ln -s d to-dir' sh ${w.work} ${canary}
+		var r = readlink(w, "rel")
+		assert(r.status == "ok" && r.data.kind == "link" && r.data.link == "releases/v2", json.stringify(r))
+		assert(readlink(w, "absolute-canary").data.link == canary, "the text is returned, the file behind it is not read")
+		assert(readlink(w, "dangling").data.link == "nowhere")
+		assert(readlink(w, "loop").data.link == "loop", "a loop is only text")
+		assert(readlink(w, "to-file").data.link == "hello.txt" && readlink(w, "to-dir").data.link == "d")
+		assert(file.read(canary) == "precious")
+	})
+}
+
+test "readlink on anything that is not a link says what it is, and never reads through it" {
+	runIf(fn() {
+		var w = world()
+		sh -c 'cd "$1" && ln -s d dirlink && mkfifo pipe' sh ${w.work}
+		assert(readlink(w, "hello.txt").data == {kind: "file"})
+		assert(readlink(w, "d").data == {kind: "dir"})
+		assert(readlink(w, "nothing").data == {kind: "none"})
+		assert(readlink(w, "pipe").data == {kind: "other"})
+		# A path that goes THROUGH a link names whatever is behind it, never the link text.
+		var through = readlink(w, "dirlink/e.txt")
+		assert(through.status == "ok" && through.data.kind == "file", json.stringify(through))
+	})
+}
+
+test "readlink is refused for unsafe paths and bad answers are errors" {
+	runIf(fn() {
+		var w = world()
+		for (p in ["../x", "/etc/passwd", "a//b", ""]) {
+			assert(readlink(w, p).status == "invalid", p)
+		}
+		var cases = [
+			{name: "link without text", out: "{\"kind\":\"link\"}"},
+			{name: "link text not a string", out: "{\"kind\":\"link\",\"link\":5}"},
+			{name: "link text too long", out: "{\"kind\":\"link\",\"link\":\"${text.repeat("x", 5000)}\"}"},
+			{name: "inspector error", out: "{\"error\":\"link text cannot be read\"}"},
+			{name: "garbage", out: "nope"},
+		]
+		for (c in cases) {
+			var h = bw.realHost()
+			var real = h.run
+			var inject = false
+			h["run"] = fn(argv) {
+				if (inject && argv[0] == "timeout") { return {out: c.out, err: "", status: 0} }
+				return real(argv)
+			}
+			var wi = world(h)
+			sh -c 'ln -s t "$1"/l' sh ${wi.work}
+			inject = true
+			var r = readlink(wi, "l")
+			assert(r.status == "error" && r.data == null, "${c.name}: ${json.stringify(r)}")
+		}
+	})
+}
+
+test "odd names: non-UTF-8 and very long names in the workspace break nothing" {
+	runIf(fn() {
+		var w = world()
+		# A file whose name is not valid UTF-8, a link whose text is not valid UTF-8, a long name.
+		sh -c 'cd "$1" && : > "$(printf "bad\377name")" && ln -s "$(printf "to\377x")" badlink && : > "$(printf "%0200d" 0)"' sh ${w.work}
+		assert(stat(w, "hello.txt").data.kind == "file" && stat(w, "d").data.kind == "dir")
+		assert(stat(w, "d/e.txt").status == "ok")
+		var r = readlink(w, "badlink")
+		assert(r.status == "error", "link text that is not text is an error, never a match: ${json.stringify(r)}")
+		var long = text.repeat("n", 200)
+		assert(stat(w, long).status == "ok" && stat(w, long).data.kind == "none")
+		assert(stat(w, text.repeat("n", 300)).status == "invalid", "over-long paths are refused by the host check")
+	})
+}
+
+test "a path replaced between two checks is judged by what is there at each check" {
+	runIf(fn() {
+		var w = world()
+		var p = path.join(w.work, "swap")
+		sh -c ': > "$1"' sh ${p}
+		assert(stat(w, "swap").data.kind == "file" && readlink(w, "swap").data.kind == "file")
+		sh -c 'rm "$1" && ln -s hello.txt "$1"' sh ${p}
+		assert(stat(w, "swap").data.kind == "link" && readlink(w, "swap").data.link == "hello.txt")
+		sh -c 'rm "$1" && mkdir "$1"' sh ${p}
+		assert(stat(w, "swap").data.kind == "dir" && readlink(w, "swap").data.kind == "dir")
+		sh -c 'rmdir "$1"' sh ${p}
+		assert(stat(w, "swap").data.kind == "none" && readlink(w, "swap").data.kind == "none")
+	})
+}
+
+test "real folders: stat reports their kind and mode, and a link to a folder is not a folder" {
+	runIf(fn() {
+		var w = world(null, [{path: "private", mode: "0700", kind: "dir"}, {path: "open", mode: "0755", kind: "dir"}, fx("open/a.txt", "0644", "a")])
+		assert(stat(w, "private").data.kind == "dir" && stat(w, "private").data.perms == "0700")
+		assert(stat(w, "open").data.perms == "0755")
+		sh -c 'ln -s private "$1"/shortcut' sh ${w.work}
+		assert(stat(w, "shortcut").data.kind == "link", "stat does not follow the link to the folder")
+	})
+}

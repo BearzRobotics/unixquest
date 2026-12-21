@@ -1,4 +1,4 @@
-# unixquest content loader: lesson pack schema v1 (docs/LESSON-FORMAT.md).
+# unixquest content loader: lesson pack schemas v1 and v2 (docs/LESSON-FORMAT.md).
 #
 # Pure validation never runs lesson content and never touches a lab. Every
 # function returns data; errors are strings of the form "where: message".
@@ -7,15 +7,23 @@
 const MAX_MANIFEST_BYTES = 65536
 const MAX_TEXT_BYTES = 262144
 const MAX_FIXTURES = 64
+const MAX_DIRECTORIES = 64
+const MAX_LINK_TARGET = 255
 const MAX_OBJECTIVES = 64
 const SLUG = regex('^[a-z0-9]+(-[a-z0-9]+)*$')
 const MODE = regex('^0[0-7]{3}$')
 const SHELLS = ["bash", "dksh"]
 const CHECKS = {
-	file_exists:   ["type", "path"],
-	file_mode:     ["type", "path", "mode"],
-	file_contents: ["type", "path", "text"],
+	file_exists:    ["type", "path"],
+	file_mode:      ["type", "path", "mode"],
+	file_contents:  ["type", "path", "text"],
+	# schema_version 2 only (docs/LESSON-FORMAT.md)
+	dir_exists:     ["type", "path"],
+	dir_mode:       ["type", "path", "mode"],
+	file_absent:    ["type", "path"],
+	symlink_target: ["type", "path", "target"],
 }
+const V2_CHECKS = ["dir_exists", "dir_mode", "file_absent", "symlink_target"]
 
 fn keysOf(m) { return list.keys(m) }
 
@@ -63,7 +71,7 @@ fn checkTable(m, key, errs) {
 	return v != null
 }
 
-fn checkObjective(o, i, ids, errs) {
+fn checkObjective(o, i, ids, errs, version) {
 	var where = "objectives[${i}]"
 	if (type(o) != "map") { list.push(errs, "${where}: must be a table") ; return }
 	checkKeys(o, ["id", "description", "check"], ["id", "description", "check"], where, errs)
@@ -81,11 +89,22 @@ fn checkObjective(o, i, ids, errs) {
 		list.push(errs, "${where}.check.type: unknown check type")
 		return
 	}
+	if (list.contains(V2_CHECKS, ty) && version < 2) {
+		list.push(errs, "${where}.check.type: `${ty}` needs schema_version = 2")
+		return
+	}
 	checkKeys(c, CHECKS[ty], CHECKS[ty], "${where}.check", errs)
 	if (list.contains(keysOf(c), "path")) { checkPath(c.path, "${where}.check.path", errs) }
-	if (ty == "file_mode" && list.contains(keysOf(c), "mode")) {
+	if ((ty == "file_mode" || ty == "dir_mode") && list.contains(keysOf(c), "mode")) {
 		if (type(c.mode) != "string" || !MODE.test(c.mode)) {
 			list.push(errs, "${where}.check.mode: must be a four-digit octal string such as \"0600\" with no special bits")
+		}
+	}
+	if (ty == "symlink_target" && list.contains(keysOf(c), "target")) {
+		# The link text is compared as a string and never followed. It must be a plain
+		# relative path that cannot leave the workspace.
+		if (!safeRelPath(c.target) || len(c.target) > MAX_LINK_TARGET) {
+			list.push(errs, "${where}.check.target: must be a safe relative path (no leading /, no . or .. parts)")
 		}
 	}
 	if (ty == "file_contents" && list.contains(keysOf(c), "text") && type(c.text) != "string") {
@@ -115,15 +134,43 @@ fn checkFixture(f, i, dests, errs) {
 	}
 }
 
+# A starting folder (schema 2). `files` are the fixture file paths, `dirs` the
+# folders seen so far.
+fn checkDirectory(d, i, files, dirs, errs) {
+	var where = "directories[${i}]"
+	if (type(d) != "map") { list.push(errs, "${where}: must be a table") ; return }
+	checkKeys(d, ["path", "mode"], ["path", "mode"], where, errs)
+	if (list.contains(keysOf(d), "path")) {
+		checkPath(d.path, "${where}.path", errs)
+		if (safeRelPath(d.path)) {
+			if (list.contains(dirs, d.path)) { list.push(errs, "${where}.path: duplicate directory `${d.path}`") }
+			for (f in files) {
+				# a folder cannot be a fixture file, or sit under one
+				if (f == d.path || text.startsWith(d.path, f + "/")) {
+					list.push(errs, "${where}.path: conflicts with fixture file `${f}`")
+				}
+			}
+			list.push(dirs, d.path)
+		}
+	}
+	if (list.contains(keysOf(d), "mode") && (type(d.mode) != "string" || !MODE.test(d.mode))) {
+		list.push(errs, "${where}.mode: must be a four-digit octal string such as \"0755\" with no special bits")
+	}
+}
+
 # Validate a parsed manifest (a map). Returns an array of error strings.
 pub fn validateManifest(m) {
 	var errs = []
 	if (type(m) != "map") { return ["manifest: must be a table"] }
-	checkKeys(m, ["schema_version", "lesson", "environment", "fixtures", "objectives"],
+	checkKeys(m, ["schema_version", "lesson", "environment", "fixtures", "directories", "objectives"],
 		["schema_version", "lesson", "environment", "objectives"], "manifest", errs)
-	if (list.contains(keysOf(m), "schema_version") && (type(m.schema_version) != "int" || m.schema_version != 1)) {
-		list.push(errs, "schema_version: unsupported, must be exactly 1")
+	if (list.contains(keysOf(m), "schema_version") && (type(m.schema_version) != "int" || (m.schema_version != 1 && m.schema_version != 2))) {
+		list.push(errs, "schema_version: unsupported, must be 1 or 2")
 		return errs
+	}
+	var version = m["schema_version"] orelse 1
+	if (version < 2 && list.contains(keysOf(m), "directories")) {
+		list.push(errs, "directories: needs schema_version = 2")
 	}
 
 	if (checkTable(m, "lesson", errs)) {
@@ -180,6 +227,21 @@ pub fn validateManifest(m) {
 		}
 	}
 
+	var dr = m["directories"] orelse null
+	if (dr != null && version >= 2) {
+		if (type(dr) != "array") { list.push(errs, "directories: must be an array of tables") }
+		else {
+			if (len(dr) > MAX_DIRECTORIES) { list.push(errs, "directories: more than ${MAX_DIRECTORIES} entries") }
+			var files = []
+			if (type(fx) == "array") {
+				for (f in fx) { if (type(f) == "map" && safeRelPath(f["path"] orelse null)) { list.push(files, f.path) } }
+			}
+			var dirs = []
+			var i = 0
+			for (d in dr) { checkDirectory(d, i, files, dirs, errs) ; i += 1 }
+		}
+	}
+
 	var ob = m["objectives"] orelse null
 	if (ob != null) {
 		if (type(ob) != "array" || len(ob) == 0) { list.push(errs, "objectives: must be a nonempty array of tables") }
@@ -187,7 +249,7 @@ pub fn validateManifest(m) {
 			if (len(ob) > MAX_OBJECTIVES) { list.push(errs, "objectives: more than ${MAX_OBJECTIVES} entries") }
 			var ids = []
 			var i = 0
-			for (o in ob) { checkObjective(o, i, ids, errs) ; i += 1 }
+			for (o in ob) { checkObjective(o, i, ids, errs, version) ; i += 1 }
 		}
 	}
 	return errs

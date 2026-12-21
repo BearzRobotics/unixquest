@@ -1,6 +1,6 @@
 # Lesson authoring guide
 
-Status: working guide for schema v1. The manifest rules are in
+Status: working guide for schema v1 and v2. The manifest rules are in
 [LESSON-FORMAT.md](LESSON-FORMAT.md); this page covers writing a good lesson.
 Examples are `curriculum/fundamentals/terminal-001`, `paths-001` and
 `redirection-001`.

@@ -1,0 +1,19 @@
+# Helper for tests/bwrap-labs.test.dksh (not a test). Run it under a permissive
+# umask: it makes a lab with fixtures whose parent folders are implicit and prints
+# the modes of those folders, then of an explicit private one.
+import "../src/bwrap" as bw
+
+var b = bw.BwrapBackend(null, args[0])
+b.probeDone = true
+var lab = b.create({network: false, root: false}).lab
+var r = b.setup(lab, [
+	{path: "releases/v1/app.txt", mode: "0644", content: "a"},
+	{path: "docs/a.txt", mode: "0644", content: "a"},
+	{path: "private", mode: "0700", kind: "dir"},
+])
+if (r.status != "ok") { print("setup failed: ${json.stringify(r)}\n") ; exit(1) }
+var work = path.join(args[0], lab, "work")
+var out = []
+for (p in ["releases", "releases/v1", "docs", "private"]) { list.push(out, path.stat(path.join(work, p)).perms) }
+print("${text.join(out, " ")}\n")
+b.close(lab)

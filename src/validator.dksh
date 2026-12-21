@@ -1,8 +1,9 @@
 # Trusted validation policy. It turns a lesson's approved checks into
 # read-only inspect requests against a lab and decides pass, fail or error.
 # The lab backend only reports facts (stat, read); it never decides. Lesson
-# text never supplies commands or expressions: only the three v1 check types
-# are understood, and anything else is an error, not a pass.
+# text never supplies commands or expressions: only the known check types
+# (three from schema v1, four from schema v2) are understood, and anything
+# else is an error, not a pass.
 #
 # status per objective and overall:
 #   pass   the result is correct
@@ -36,8 +37,46 @@ pub fn diffHint(actual, expected) {
 	return "the contents do not match"
 }
 
+# What is at a path, in words a learner can act on.
+fn kindWord(kind) {
+	if (kind == "file") { return "a file" }
+	if (kind == "dir") { return "a folder" }
+	if (kind == "link") { return "a symbolic link" }
+	return "something that is not a regular file or folder"
+}
+
+# Schema 2 checks. Absence is only ever claimed when the inspector said "none":
+# a failed inspection is an error, never a pass.
+fn checkV2(backend, lab, o) {
+	var c = o.check
+	if (c.type == "symlink_target") {
+		var r = backend.inspect(lab, {op: "readlink", path: c.path})
+		if (r.status != "ok") { return one(o.id, o.description, "error", "could not inspect ${c.path}: ${len(r.diagnostics) > 0 ? r.diagnostics[0] : "inspection failed"}") }
+		if (r.data.kind == "none") { return one(o.id, o.description, "fail", "${c.path} does not exist") }
+		if (r.data.kind != "link") { return one(o.id, o.description, "fail", "${c.path} is ${kindWord(r.data.kind)}, not a symbolic link") }
+		# The link text is learner-controlled: it is compared, never shown.
+		if (r.data.link == c.target) { return one(o.id, o.description, "pass", "${c.path} points to the right place") }
+		return one(o.id, o.description, "fail", "${c.path} is a symbolic link, but it points somewhere else than the lesson asks for")
+	}
+	var s = stat(backend, lab, c.path)
+	if (!s.ok) { return one(o.id, o.description, "error", "could not inspect ${c.path}: ${s.why}") }
+	var kind = s.data.kind
+	if (c.type == "file_absent") {
+		if (kind == "none") { return one(o.id, o.description, "pass", "${c.path} is gone") }
+		return one(o.id, o.description, "fail", "${c.path} still exists (it is ${kindWord(kind)})")
+	}
+	# dir_exists and dir_mode: a real folder, not a link to one.
+	if (kind == "none") { return one(o.id, o.description, "fail", "${c.path} does not exist") }
+	if (kind != "dir") { return one(o.id, o.description, "fail", "${c.path} is ${kindWord(kind)}, not a folder") }
+	if (c.type == "dir_exists") { return one(o.id, o.description, "pass", "${c.path} is a folder") }
+	if (s.data.perms == c.mode) { return one(o.id, o.description, "pass", "${c.path} has mode ${s.data.perms}") }
+	return one(o.id, o.description, "fail", "${c.path} has mode ${s.data.perms}, not ${c.mode}")
+}
+
 pub fn checkObjective(backend, lab, o) {
 	var c = o.check
+	if (list.contains(["dir_exists", "dir_mode", "file_absent", "symlink_target"], c.type)) { return checkV2(backend, lab, o) }
+	if (!list.contains(["file_exists", "file_mode", "file_contents"], c.type)) { return one(o.id, o.description, "error", "unknown check type") }
 	var s = stat(backend, lab, c.path)
 	if (!s.ok) { return one(o.id, o.description, "error", "could not inspect ${c.path}: ${s.why}") }
 	var kind = s.data.kind

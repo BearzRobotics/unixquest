@@ -1,0 +1,154 @@
+# End to end with the REAL bubblewrap backend for the schema 2 lessons: engine,
+# validator and inspector together, with a scripted "learner" running real
+# commands in a real sandbox bound to the lab workspace. Skipped, with a printed
+# message, if bwrap is not installed. Temporary folders only.
+import "../src/content" as content
+import "../src/bwrap" as bw
+import "../src/engine" as engine
+import "../src/progress" as progress
+
+const ROOT = "${sys.scriptDir()}/../curriculum/fundamentals"
+
+fn runIf(f) {
+	if (sys.which("bwrap") == null) { print("skipped: bwrap is not installed\n") } else { f() }
+}
+
+fn world(id) {
+	var dir = "${ROOT}/${id}"
+	var loaded = content.loadLesson(dir)
+	assert(loaded.ok, "${loaded.errors}")
+	var top = file.tempDir()
+	var b = bw.BwrapBackend(null, path.join(top, "labs"))
+	var pdir = path.join(top, "progress")
+	var s = engine.Session(b, pdir, loaded.lesson, dir)
+	var r = s.prepare("bash")
+	assert(r.ok, r.message)
+	return {b: b, s: s, dir: pdir}
+}
+
+fn learn(w, script) {
+	var argv = ["bwrap"] + bw.baseArgs(w.b.workspaceArgs(w.s.lab)) + ["--", "/usr/bin/bash", "-c", script]
+	return capture(@argv)
+}
+
+fn statuses(res) {
+	var out = []
+	for (o in res.extra.validation.objectives) { list.push(out, o.status) }
+	return out
+}
+
+fn countOf(res, status) {
+	var n = 0
+	for (x in statuses(res)) { if (x == status) { n += 1 } }
+	return n
+}
+
+test "organize-001: doing nothing passes only the 'leave it alone' objective; the solution completes once" {
+	runIf(fn() {
+		var w = world("organize-001")
+		var r = w.s.check()
+		assert(r.ok && !r.extra.passed)
+		assert(countOf(r, "pass") == 1, json.stringify(statuses(r)))
+		var c = learn(w, "mv invoice-march.txt invoice-april.txt docs/ && mv draft.txt final.txt && rm scratch.tmp")
+		assert(c.status == 0, "${c.out} ${c.err}")
+		var done = w.s.check()
+		assert(done.ok && done.extra.passed, json.stringify(statuses(done)))
+		assert(w.s.state == "completed")
+		assert(progress.xpTotal(progress.load(w.dir).data) == 125)
+		w.s.close()
+	})
+}
+
+test "organize-001: copying instead of moving, and deleting the wrong thing, are told apart" {
+	runIf(fn() {
+		var w = world("organize-001")
+		learn(w, "cp invoice-march.txt invoice-april.txt docs/ && cp draft.txt final.txt && rm scratch.tmp photos.txt")
+		var r = w.s.check()
+		assert(!r.extra.passed)
+		var bad = []
+		for (o in r.extra.validation.objectives) { if (o.status != "pass") { list.push(bad, o.id) } }
+		assert(bad == ["march-moved", "april-moved", "draft-gone", "photos-kept"], json.stringify(bad))
+		var detail = ""
+		for (o in r.extra.validation.objectives) { if (o.id == "march-moved") { detail = o.detail } }
+		assert(text.contains(detail, "still exists"), detail)
+		w.s.close()
+	})
+}
+
+test "organize-001: reset puts everything back" {
+	runIf(fn() {
+		var w = world("organize-001")
+		learn(w, "mv invoice-march.txt docs/ && rm photos.txt")
+		assert(w.s.reset().ok)
+		var r = w.s.check()
+		assert(countOf(r, "pass") == 1, json.stringify(statuses(r)))
+		assert(text.trim(learn(w, "ls -1 | tr '\\n' ' '").out) == "docs draft.txt invoice-april.txt invoice-march.txt photos.txt scratch.tmp", "workspace after reset")
+		w.s.close()
+	})
+}
+
+test "dirs-001: the solution completes; links and files do not count as folders" {
+	runIf(fn() {
+		var w = world("dirs-001")
+		var start = w.s.check()
+		assert(!start.extra.passed && countOf(start, "pass") == 1, json.stringify(statuses(start)))
+		# Wrong ways first: a link to a folder, a file, the wrong mode.
+		learn(w, "mkdir -p reports && : > reports/2026 && rmdir old-reports && ln -s shared private && chmod 755 shared")
+		var wrong = w.s.check()
+		assert(!wrong.extra.passed)
+		var ok = []
+		for (o in wrong.extra.validation.objectives) { if (o.status == "pass") { list.push(ok, o.id) } }
+		assert(ok == ["remove-empty", "keep-readme"], json.stringify(ok))
+		var fixed = learn(w, "rm reports/2026 private && mkdir reports/2026 && mkdir -m 700 private && chmod 750 shared")
+		assert(fixed.status == 0, "${fixed.out} ${fixed.err}")
+		assert(w.s.check().extra.passed)
+		w.s.close()
+	})
+}
+
+test "dirs-001: a folder the learner locked is still judged, and removing shared's file is noticed" {
+	runIf(fn() {
+		var w = world("dirs-001")
+		learn(w, "mkdir -p reports/2026 && rmdir old-reports && mkdir -m 700 private && chmod 750 shared && rm shared/readme.txt")
+		var r = w.s.check()
+		assert(!r.extra.passed && countOf(r, "pass") == 4, json.stringify(statuses(r)))
+		learn(w, "chmod 000 private")
+		var r2 = w.s.check()
+		assert(!r2.extra.passed, "mode 0000 is not 0700")
+		assert(w.s.close().ok)
+	})
+}
+
+test "links-001: the solution completes; wrong target text, copies and absolute links do not" {
+	runIf(fn() {
+		var w = world("links-001")
+		var start = w.s.check()
+		assert(!start.extra.passed && countOf(start, "pass") == 0, json.stringify(statuses(start)))
+		learn(w, "ln -s /work/releases/v2 latest && cp docs/guide.txt guide && cat releases/v2/app.txt > current-app.txt")
+		var wrong = w.s.check()
+		assert(!wrong.extra.passed && countOf(wrong, "pass") == 1, json.stringify(statuses(wrong)))
+		var detail = ""
+		for (o in wrong.extra.validation.objectives) { if (o.id == "guide-link") { detail = o.detail } }
+		assert(text.contains(detail, "a file, not a symbolic link"), detail)
+		learn(w, "rm latest guide && ln -s releases/v2 latest && ln -s docs/guide.txt guide && cat latest/app.txt > current-app.txt")
+		var done = w.s.check()
+		assert(done.extra.passed, json.stringify(statuses(done)))
+		w.s.close()
+	})
+}
+
+test "links-001: a link planted to leak a host file shows only a wrong-target message and reads nothing" {
+	runIf(fn() {
+		var w = world("links-001")
+		var canary = path.join(file.tempDir(), "canary.txt")
+		file.write(canary, "precious")
+		learn(w, "ln -s ../../../../etc/passwd latest; ln -s ${canary} guide")
+		var r = w.s.check()
+		assert(!r.extra.passed)
+		for (o in r.extra.validation.objectives) {
+			assert(!text.contains(o.detail, "passwd") && !text.contains(o.detail, canary) && !text.contains(o.detail, "precious"), o.detail)
+		}
+		assert(file.read(canary) == "precious")
+		w.s.close()
+	})
+}

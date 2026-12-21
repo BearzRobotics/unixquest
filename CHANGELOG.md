@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- Lesson schema version 2 (approved 2026-12-21, docs/SCHEMA-V2-PROPOSAL.md): new
+  checks `dir_exists`, `dir_mode`, `file_absent`, `symlink_target`, and
+  `[[directories]]` for empty starting folders. A version 1 manifest that uses
+  them is rejected. The backend contract gained folder fixtures and the
+  `readlink` inspect operation; the inspector reads a link's stored text
+  without following it, and that text is never shown to the learner.
+- Folders created only because a fixture file is inside them now get mode 0755,
+  not the host umask (FenrirOS showed 0775).
+- Lessons using it: organize-001 (move, rename, delete), dirs-001 (make, remove
+  and protect folders), links-001 (symbolic links), all verified with both shells.
+- Tests: tests/validator-v2.test.dksh, tests/bwrap-engine-v2.test.dksh and new
+  cases in content, bwrap-labs and bwrap-inspect (hostile links, loops, FIFOs,
+  races, odd names, failed inspections). 22 deliberate breakages of the new code
+  were each caught by a test.
+- An unknown check type is now always an `error`, even when the path is missing.
+
 - Lab shells now run with `umask 022`. On FenrirOS the user umask is 002, so new
   files were `-rw-rw-r--` and the permissions lessons showed the wrong mode.
   Found by running the transcript verifier there (4 failures, now 0).

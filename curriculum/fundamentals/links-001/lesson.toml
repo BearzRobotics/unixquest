@@ -1,0 +1,48 @@
+schema_version = 2
+
+[lesson]
+id = "links-001"
+title = "Shortcuts with symbolic links"
+category = "fundamentals"
+revision = 1
+difficulty = 2
+xp = 100
+estimated_minutes = 20
+shells = ["bash", "dksh"]
+prerequisites = ["files-001"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+
+[[fixtures]]
+source = "v1-app.txt"
+path = "releases/v1/app.txt"
+mode = "0644"
+
+[[fixtures]]
+source = "v2-app.txt"
+path = "releases/v2/app.txt"
+mode = "0644"
+
+[[fixtures]]
+source = "guide.txt"
+path = "docs/guide.txt"
+mode = "0644"
+
+[[objectives]]
+id = "latest-link"
+description = "Make latest a symbolic link to releases/v2."
+check = { type = "symlink_target", path = "latest", target = "releases/v2" }
+
+[[objectives]]
+id = "guide-link"
+description = "Make guide a symbolic link to docs/guide.txt."
+check = { type = "symlink_target", path = "guide", target = "docs/guide.txt" }
+
+[[objectives]]
+id = "read-through-link"
+description = "Using the link latest, save the contents of its app.txt in current-app.txt."
+check = { type = "file_contents", path = "current-app.txt", text = "Application version 2\n" }

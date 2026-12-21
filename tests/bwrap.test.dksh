@@ -8,7 +8,7 @@ fn goodHost() {
 	var h = {runs: [], platform: "linux", root: false, bwrap: "/usr/bin/bwrap", timeout: "/usr/bin/timeout",
 		version: "bubblewrap 0.11.1", canaryVisible: false, env: "PATH=/usr/bin:/bin\nHOME=/tmp\nTERM=dumb\nPWD=/tmp\n",
 		net: "Inter-|   Receive\n face |bytes\n    lo: 0 0\n", nestedUserns: false, versionStatus: 0,
-		routes: "Iface\tDestination\tGateway\tFlags\n", routesStatus: 0}
+		routes: "Iface\tDestination\tGateway\tFlags\n", routesStatus: 0, readlinkStatus: 0}
 	h["fns"] = {
 		platform: fn() { return h.platform },
 		isRoot: fn() { return h.root },
@@ -26,6 +26,7 @@ fn goodHost() {
 			if (prog == "/usr/bin/cat" && argv[len(argv) - 1] == "/proc/net/route") { return {out: h.routes, err: "", status: h.routesStatus} }
 			if (prog == "/usr/bin/cat") { return {out: h.net, err: "", status: 0} }
 			if (prog == "/usr/bin/unshare") { return {out: "", err: "", status: h.nestedUserns ? 0 : 1} }
+			if (prog == "/usr/bin/readlink") { return {out: "/usr/bin/readlink", err: "", status: h.readlinkStatus} }
 			return {out: "", err: "unexpected", status: 99}
 		}
 	}
@@ -175,4 +176,11 @@ test "unconfigured kernel tunnel devices are not a network, but a real interface
 	r["net"] = "Inter-|\n face |\n    lo: 0 0\n  sit0: 0 0\n"
 	r["routes"] = "Iface\tDestination\nsit0\t00000000\n"
 	assert(probeWith(r).status == "unavailable")
+}
+
+test "a sandbox without the readlink program is refused (symbolic-link lessons could not be checked)" {
+	var h = goodHost()
+	h["readlinkStatus"] = 1
+	var r = probeWith(h)
+	assert(r.status == "unavailable" && text.contains(r.diagnostics[0], "readlink"), json.stringify(r))
 }

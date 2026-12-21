@@ -6,7 +6,7 @@ policy and sandbox adapters stay independent; see docs/ARCHITECTURE.md.
 
 | File | Status | Purpose |
 | --- | --- | --- |
-| content.dksh | implemented | Schema-v1 manifest validation, lesson directory loading, pack checks. Parses and validates only. |
+| content.dksh | implemented | Schema v1 and v2 manifest validation, lesson directory loading, pack checks. Parses and validates only. |
 | progress.dksh | implemented | Versioned JSON progress store: atomic writes, lock, XP once per lesson. |
 | library.dksh | implemented | Valid lessons under a content root, learning-path order, hints, next lesson. |
 | validator.dksh | implemented | Trusted pass/fail/error policy over read-only lab inspection. |

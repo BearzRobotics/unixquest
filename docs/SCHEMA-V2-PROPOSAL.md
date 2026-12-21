@@ -1,8 +1,9 @@
 # Lesson schema v2: proposal
 
-Status: **proposed, not implemented, not approved.** `src/content.dksh` rejects
-`schema_version = 2` today. This page exists so the decision is recorded before
-code. Schema v1 stays frozen and valid.
+Status: **approved and implemented (2026-12-21).** The maintainer approved the
+proposal as written. `src/content.dksh` reads schema 1 and 2. Schema v1 stays
+frozen and valid. The page is kept as the record of the decision; the current
+rules are in docs/LESSON-FORMAT.md.
 
 ## Why
 
@@ -68,4 +69,15 @@ bits; at most 64 entries.
 
 ## Decision
 
-Pending maintainer approval. Until then, lessons use v1 only.
+Approved by the maintainer on 2026-12-21 as proposed. Answers to the open
+questions as implemented: (1) `file_absent` is paired with a positive check in
+every v2 lesson (the engine test shows that doing nothing passes only the
+"leave it alone" objective); (2) `symlink_target` accepts relative targets only;
+(3) no ownership or timestamp checks.
+
+Implemented with the required tests: each new check against a link, a loop, a
+special file, a path replaced between checks, long and non-UTF-8 names and an
+inspection error (tests/validator-v2.test.dksh, tests/bwrap-inspect.test.dksh,
+tests/bwrap-engine-v2.test.dksh). One addition to the proposal: the link text is
+read by `readlink` inside the read-only inspection sandbox, so the program
+`readlink` must exist there (it is part of coreutils and busybox).

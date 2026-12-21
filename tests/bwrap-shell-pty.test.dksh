@@ -273,3 +273,39 @@ test "completion survives restarting the program, and the lesson can be repeated
 		assert(progress.xpTotal(saved) == 102, "total xp ${progress.xpTotal(saved)}")
 	})
 }
+
+# ---- schema 2 lessons through the real menu ------------------------------------
+
+const PREREQS_FILES = ["first-steps-001", "terminal-001", "paths-001", "files-001"]
+
+fn lessonSession(id, shellKey, commands) {
+	var steps = [[0.8, "2\\n"], [0.8, "1\\n"], [0.8, "${menuNumber(id)}\\n"], [0.8, "4\\n"], [0.8, "${shellKey}\\n"], [0.8, "1\\n"]]
+	for (c in commands) { list.push(steps, [1.4, "${c}\\n"]) }
+	list.push(steps, [0.6, "exit\\n"])
+	list.push(steps, [1.2, "2\\n"])
+	return menuSession(steps, PREREQS_FILES)
+}
+
+test "links-001 end to end with a real dksh in the lab (a symbolic-link check)" {
+	runIf(fn() {
+		var m = lessonSession("links-001", 2, ["ln -s releases/v2 latest", "ln -s docs/guide.txt guide", "cat latest/app.txt > current-app.txt"])
+		assert(text.contains(m.screen, "Opening a dksh shell inside the lab"), m.screen)
+		assert(text.contains(m.screen, "PASS: Make latest a symbolic link to releases/v2."), m.screen)
+		assert(text.contains(m.screen, "PASS: Make guide a symbolic link to docs/guide.txt."), m.screen)
+		assert(text.contains(m.screen, "Lesson completed! You earned 100 XP."), m.screen)
+		var saved = json.parse(file.read(path.join(m.data, "progress.json")))
+		assert(saved.lessons["links-001"].xp_awarded == 100)
+		assert(path.type(m.labs) != "dir" || len(file.list(m.labs)) == 0, "a lab was left behind")
+	})
+}
+
+test "organize-001 end to end with a real bash: copying is told apart from moving" {
+	runIf(fn() {
+		var m = lessonSession("organize-001", 1, ["cp invoice-march.txt invoice-april.txt docs/", "mv draft.txt final.txt", "rm scratch.tmp"])
+		assert(text.contains(m.screen, "NOT YET: invoice-march.txt must no longer be in the top folder"), m.screen)
+		assert(text.contains(m.screen, "invoice-march.txt still exists (it is a file)"), m.screen)
+		assert(!text.contains(m.screen, "Lesson completed"), "a copy must not complete the lesson")
+		var saved = json.parse(file.read(path.join(m.data, "progress.json")))
+		assert(saved.lessons["organize-001"] == null, "nothing may be saved for a failed attempt")
+	})
+}

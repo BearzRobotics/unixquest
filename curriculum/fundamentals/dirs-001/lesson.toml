@@ -1,0 +1,56 @@
+schema_version = 2
+
+[lesson]
+id = "dirs-001"
+title = "Folders: make, remove and protect"
+category = "fundamentals"
+revision = 1
+difficulty = 2
+xp = 100
+estimated_minutes = 20
+shells = ["bash", "dksh"]
+prerequisites = ["files-001"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+
+[[directories]]
+path = "old-reports"
+mode = "0755"
+
+[[directories]]
+path = "shared"
+mode = "0755"
+
+[[fixtures]]
+source = "readme.txt"
+path = "shared/readme.txt"
+mode = "0644"
+
+[[objectives]]
+id = "nested-folder"
+description = "Create the folder reports/2026 (reports does not exist yet)."
+check = { type = "dir_exists", path = "reports/2026" }
+
+[[objectives]]
+id = "remove-empty"
+description = "Remove the empty folder old-reports."
+check = { type = "file_absent", path = "old-reports" }
+
+[[objectives]]
+id = "private-folder"
+description = "Create a folder named private that only you can open (mode 0700)."
+check = { type = "dir_mode", path = "private", mode = "0700" }
+
+[[objectives]]
+id = "group-folder"
+description = "Let your group read shared but not write it, and keep others out (mode 0750)."
+check = { type = "dir_mode", path = "shared", mode = "0750" }
+
+[[objectives]]
+id = "keep-readme"
+description = "Keep shared/readme.txt exactly as it was."
+check = { type = "file_contents", path = "shared/readme.txt", text = "Team notes.\n" }

@@ -266,6 +266,11 @@ appear for content that is not the built-in curriculum); proving the `--new-sess
 is enabled; a true per-sandbox process limit; other kernels, distributions,
 AppArmor/SELinux policies, and non-Linux hosts.
 
+Fixture folders: explicit `[[directories]]` get their mode last, deepest first;
+folders that only exist because a fixture file is inside them are set to 0755, so
+`ls -ld` does not depend on the user's umask (a second place where FenrirOS's
+umask 002 showed up).
+
 ## Tested on other systems
 
 | System | Result |

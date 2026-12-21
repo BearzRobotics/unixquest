@@ -1,0 +1,122 @@
+# Schema 2 checks (dir_exists, dir_mode, file_absent, symlink_target) against the
+# FAKE backend, which can stand in for every state a learner or an attacker can
+# leave behind. Real-sandbox behaviour is in tests/bwrap-inspect.test.dksh.
+import "../src/validator" as validator
+import "../src/backend" as backend
+
+fn world(fixtures = []) {
+	var b = backend.FakeBackend()
+	var lab = b.create({network: false, root: false}).lab
+	b.setup(lab, fixtures)
+	return {b: b, lab: lab}
+}
+
+fn run(w, check) {
+	return validator.checkObjective(w.b, w.lab, {id: "o", description: "d", check: check})
+}
+
+test "dir_exists: a folder passes; missing, file, link and special file fail with a reason" {
+	var w = world([{path: "docs/a.txt", mode: "0644", content: "x"}, {path: "empty", mode: "0755", kind: "dir"}])
+	var c = {type: "dir_exists", path: "docs"}
+	assert(run(w, c).status == "pass", json.stringify(run(w, c)))
+	assert(run(w, {type: "dir_exists", path: "empty"}).status == "pass")
+	var r = run(w, {type: "dir_exists", path: "nothing"})
+	assert(r.status == "fail" && text.contains(r.detail, "does not exist"), json.stringify(r))
+	r = run(w, {type: "dir_exists", path: "docs/a.txt"})
+	assert(r.status == "fail" && text.contains(r.detail, "a file, not a folder"), json.stringify(r))
+	w.b.simSymlink(w.lab, "shortcut", "docs")
+	r = run(w, {type: "dir_exists", path: "shortcut"})
+	assert(r.status == "fail" && text.contains(r.detail, "a symbolic link, not a folder"), json.stringify(r))
+	w.b.simSpecial(w.lab, "pipe")
+	r = run(w, {type: "dir_exists", path: "pipe"})
+	assert(r.status == "fail" && text.contains(r.detail, "not a folder"), json.stringify(r))
+}
+
+test "dir_mode: exact mode of a real folder only" {
+	var w = world([{path: "private", mode: "0700", kind: "dir"}, {path: "open", mode: "0755", kind: "dir"}])
+	assert(run(w, {type: "dir_mode", path: "private", mode: "0700"}).status == "pass")
+	var r = run(w, {type: "dir_mode", path: "open", mode: "0700"})
+	assert(r.status == "fail" && text.contains(r.detail, "has mode 0755, not 0700"), json.stringify(r))
+	w.b.simSymlink(w.lab, "lnk", "private")
+	assert(run(w, {type: "dir_mode", path: "lnk", mode: "0777"}).status == "fail", "a link to a folder is not a folder")
+	assert(run(w, {type: "dir_mode", path: "missing", mode: "0700"}).status == "fail")
+	w.b.simWrite(w.lab, "plain", "x", "0700")
+	assert(run(w, {type: "dir_mode", path: "plain", mode: "0700"}).status == "fail", "a file is not a folder")
+}
+
+test "file_absent: only a missing path passes; anything there, even a link or a folder, fails" {
+	var w = world([{path: "inbox/keep.txt", mode: "0644", content: "k"}])
+	assert(run(w, {type: "file_absent", path: "inbox/junk.tmp"}).status == "pass")
+	var r = run(w, {type: "file_absent", path: "inbox/keep.txt"})
+	assert(r.status == "fail" && text.contains(r.detail, "still exists (it is a file)"), json.stringify(r))
+	assert(run(w, {type: "file_absent", path: "inbox"}).status == "fail", "a folder is something")
+	w.b.simSymlink(w.lab, "ghost", "nowhere")
+	r = run(w, {type: "file_absent", path: "ghost"})
+	assert(r.status == "fail" && text.contains(r.detail, "symbolic link"), "a dangling link still counts: ${json.stringify(r)}")
+	w.b.simSpecial(w.lab, "fifo")
+	assert(run(w, {type: "file_absent", path: "fifo"}).status == "fail")
+}
+
+test "file_absent never passes when the inspection itself fails" {
+	var w = world()
+	w.b.breakNext("inspect")
+	var r = run(w, {type: "file_absent", path: "anything"})
+	assert(r.status == "error", "absence must not be inferred from a failed inspection: ${json.stringify(r)}")
+	assert(validator.validate({objectives: [{id: "o", description: "d", check: {type: "file_absent", path: "a"}}]}, w.b, "no-such-lab").status == "error")
+}
+
+test "symlink_target compares the stored text and never shows it" {
+	var w = world()
+	w.b.simSymlink(w.lab, "latest", "releases/v2")
+	var c = {type: "symlink_target", path: "latest", target: "releases/v2"}
+	assert(run(w, c).status == "pass", json.stringify(run(w, c)))
+	var r = run(w, {type: "symlink_target", path: "latest", target: "releases/v1"})
+	assert(r.status == "fail" && text.contains(r.detail, "points somewhere else"), json.stringify(r))
+	# Hostile link text: compared, never echoed back to the screen.
+	var evil = "${text.chr(27)}[2J/etc/passwd"
+	w.b.simSymlink(w.lab, "evil", evil)
+	r = run(w, {type: "symlink_target", path: "evil", target: "releases/v1"})
+	assert(r.status == "fail" && !text.contains(r.detail, text.chr(27)) && !text.contains(r.detail, "passwd"), json.stringify(r))
+	# An absolute link to the right-looking place is still a different string.
+	w.b.simSymlink(w.lab, "abs", "/work/releases/v2")
+	assert(run(w, {type: "symlink_target", path: "abs", target: "releases/v2"}).status == "fail")
+}
+
+test "symlink_target: not a link, missing, special and a self-referencing loop" {
+	var w = world([{path: "f.txt", mode: "0644", content: "x"}, {path: "d", mode: "0755", kind: "dir"}])
+	var c = {type: "symlink_target", path: "f.txt", target: "x"}
+	var r = run(w, c)
+	assert(r.status == "fail" && text.contains(r.detail, "a file, not a symbolic link"), json.stringify(r))
+	r = run(w, {type: "symlink_target", path: "d", target: "x"})
+	assert(r.status == "fail" && text.contains(r.detail, "a folder, not a symbolic link"), json.stringify(r))
+	r = run(w, {type: "symlink_target", path: "nope", target: "x"})
+	assert(r.status == "fail" && text.contains(r.detail, "does not exist"), json.stringify(r))
+	w.b.simSpecial(w.lab, "pipe")
+	assert(run(w, {type: "symlink_target", path: "pipe", target: "x"}).status == "fail")
+	# A loop is just link text; nothing is resolved, so there is no hang.
+	w.b.simSymlink(w.lab, "loop", "loop")
+	assert(run(w, {type: "symlink_target", path: "loop", target: "loop"}).status == "pass")
+	assert(run(w, {type: "symlink_target", path: "loop", target: "other"}).status == "fail")
+}
+
+test "symlink_target reports an inspection failure as an error" {
+	var w = world()
+	w.b.simSymlink(w.lab, "l", "t")
+	w.b.breakNext("inspect")
+	assert(run(w, {type: "symlink_target", path: "l", target: "t"}).status == "error")
+}
+
+test "an unknown check type is an error, not a pass" {
+	var w = world()
+	assert(run(w, {type: "run_command", path: "a"}).status == "error")
+}
+
+test "folders from a lesson's [[directories]] reach the backend with their modes" {
+	var w = world([{path: "inbox", mode: "0750", kind: "dir"}, {path: "inbox/a.txt", mode: "0644", content: "a"}])
+	assert(run(w, {type: "dir_mode", path: "inbox", mode: "0750"}).status == "pass")
+	assert(run(w, {type: "file_contents", path: "inbox/a.txt", text: "a"}).status == "pass")
+	# Folders that only exist because a file is inside are real folders too.
+	var w2 = world([{path: "x/y/z.txt", mode: "0644", content: "z"}])
+	assert(run(w2, {type: "dir_exists", path: "x/y"}).status == "pass", json.stringify(run(w2, {type: "dir_exists", path: "x/y"})))
+	assert(run(w2, {type: "dir_exists", path: "x"}).status == "pass")
+}

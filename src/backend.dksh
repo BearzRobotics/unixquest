@@ -97,11 +97,22 @@ pub class FakeBackend {
 		return ok(lab, null)
 	}
 
+	# Entries are files {path, mode, content} or folders {path, mode, kind: "dir"}.
+	# Folders above a file exist too, as in a real workspace (mode 0755).
 	fn populate(lab) {
-		self.labs[lab].files = {}
+		var files = {}
 		for (f in self.labs[lab].fixtures) {
-			self.labs[lab].files[f.path] = {kind: "file", perms: f.mode, content: f.content}
+			var parts = text.split(f.path, "/")
+			for (i in 1..len(parts)) {
+				var up = text.join(parts[0..i], "/")
+				if (files[up] == null) { files[up] = {kind: "dir", perms: "0755"} }
+			}
 		}
+		for (f in self.labs[lab].fixtures) {
+			if ((f["kind"] orelse "file") == "dir") { files[f.path] = {kind: "dir", perms: f.mode} }
+			else { files[f.path] = {kind: "file", perms: f.mode, content: f.content} }
+		}
+		self.labs[lab].files = files
 	}
 
 	fn interactive(lab, shell) {
@@ -114,7 +125,7 @@ pub class FakeBackend {
 		return result("ok", ["the fake backend runs no shell"], lab, {shell: shell, ended: ended, code: ended == "exit" ? 0 : (ended == "interrupted" ? 130 : 137)})
 	}
 
-	# request: {op: "stat", path} or {op: "read", path}. Read-only.
+	# request: {op: "stat"|"read"|"readlink", path}. Read-only.
 	fn inspect(lab, request) {
 		self.note("inspect")
 		if (!self.known(lab)) { return fail("invalid", "unknown lab") }
@@ -124,6 +135,11 @@ pub class FakeBackend {
 		if (request.op == "stat") {
 			if (node == null) { return ok(lab, {kind: "none"}) }
 			return ok(lab, {kind: node.kind, perms: node["perms"] orelse null, size: len(node["content"] orelse "")})
+		}
+		if (request.op == "readlink") {
+			if (node == null) { return ok(lab, {kind: "none"}) }
+			if (node.kind != "link") { return ok(lab, {kind: node.kind}) }
+			return ok(lab, {kind: "link", link: node["target"] orelse ""})
 		}
 		if (request.op == "read") {
 			if (node == null || node.kind != "file") { return fileProblem(lab, "not a regular file") }
@@ -168,6 +184,8 @@ pub class FakeBackend {
 	fn simWrite(lab, p, body, perms = "0644") { self.labs[lab].files[p] = {kind: "file", perms: perms, content: body} }
 	fn simChmod(lab, p, perms) { self.labs[lab].files[p].perms = perms }
 	fn simRemove(lab, p) { list.remove(self.labs[lab].files, p) }
-	fn simSymlink(lab, p) { self.labs[lab].files[p] = {kind: "link"} }
+	fn simSymlink(lab, p, target = "elsewhere") { self.labs[lab].files[p] = {kind: "link", perms: "0777", target: target} }
+	fn simMkdir(lab, p, perms = "0755") { self.labs[lab].files[p] = {kind: "dir", perms: perms} }
+	fn simSpecial(lab, p) { self.labs[lab].files[p] = {kind: "other", perms: "0644"} }
 	fn simCrash(lab) { self.labs[lab].creator = 2147483000 }
 }

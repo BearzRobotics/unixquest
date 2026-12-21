@@ -5,8 +5,10 @@
 # regular files, so a planted symlink, FIFO or device cannot make it read
 # something else or hang. It decides nothing about pass or fail.
 #
-# Usage: dksh /inspect.dksh stat|read RELATIVE_PATH
+# Usage: dksh /inspect.dksh stat|read|readlink RELATIVE_PATH
 # Output: {"kind", "perms", "size"} for stat, {"content"} for read,
+#         {"kind":"link","link":TEXT} for readlink on a link (the stored text,
+#         never resolved or opened) or {"kind":K} when it is not a link,
 #         {"kind":"none"} when nothing is there, or {"error": "..."}.
 const MAX_READ = 65536
 
@@ -18,7 +20,7 @@ fn kindOf(t) {
 	return "other"
 }
 
-if (len(args) != 2 || (args[0] != "stat" && args[0] != "read")) {
+if (len(args) != 2 || (args[0] != "stat" && args[0] != "read" && args[0] != "readlink")) {
 	emit({error: "bad request"})
 	exit(0)
 }
@@ -43,6 +45,21 @@ if (st == null) {
 }
 if (op == "stat") {
 	emit({kind: kind, perms: st.perms, size: st.size})
+	exit(0)
+}
+if (op == "readlink") {
+	if (kind != "link") {
+		emit({kind: kind})
+		exit(0)
+	}
+	# `readlink` prints the stored text of the link and does not follow it. The path
+	# was checked above and is passed as one argument after `--`.
+	var rl = capture(readlink -- ${full})
+	if (rl.status != 0 || !text.isUtf8(rl.out) || len(rl.out) > 4096) {
+		emit({error: "link text cannot be read"})
+		exit(0)
+	}
+	emit({kind: "link", link: rl.out})
 	exit(0)
 }
 if (kind != "file") {

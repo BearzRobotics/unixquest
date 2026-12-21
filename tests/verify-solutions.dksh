@@ -61,6 +61,18 @@ const SOLUTIONS = {
 		"head -n 3 inventory.txt > first3.txt; tail -n 2 inventory.txt > last2.txt; wc -l < inventory.txt > lines.txt; head -n 5 inventory.txt | tail -n 1 > fifth.txt",
 		"head -3 inventory.txt > first3.txt; tail -2 inventory.txt > last2.txt; cat inventory.txt | wc -l > lines.txt; tail -n 8 inventory.txt | head -n 1 > fifth.txt",
 	],
+	"organize-001": [
+		"mv invoice-march.txt invoice-april.txt docs/; mv draft.txt final.txt; rm scratch.tmp",
+		"cp invoice-march.txt docs/; cp invoice-april.txt docs/; rm invoice-march.txt invoice-april.txt; cp draft.txt final.txt; rm draft.txt scratch.tmp",
+	],
+	"links-001": [
+		"ln -s releases/v2 latest; ln -s docs/guide.txt guide; cat latest/app.txt > current-app.txt",
+		"ln -sf releases/v2 latest; ln -sn docs/guide.txt guide; cp latest/app.txt current-app.txt",
+	],
+	"dirs-001": [
+		"mkdir -p reports/2026; rmdir old-reports; mkdir -m 700 private; chmod 750 shared",
+		"mkdir reports; mkdir reports/2026; rm -r old-reports; mkdir private; chmod u=rwx,go= private; chmod u=rwx,g=rx,o= shared",
+	],
 	"files-001": [
 		"mkdir archive; mv inbox/report-draft.txt archive/report-final.txt; cp inbox/notes.txt archive/notes.txt; rm inbox/junk.tmp inbox/old.tmp; ls -1 inbox > inbox-list.txt",
 		"mkdir archive; cp inbox/report-draft.txt archive/report-final.txt; rm inbox/report-draft.txt; cp inbox/notes.txt archive/; rm inbox/*.tmp; ls -1 inbox > inbox-list.txt",
@@ -103,6 +115,33 @@ const WRONG = {
 		"head -n 3 inventory.txt > first3.txt; tail -n 2 inventory.txt > last2.txt; wc -l inventory.txt > lines.txt; head -n 5 inventory.txt | tail -n 1 > fifth.txt",
 		"head -n 3 inventory.txt > first3.txt; tail -n 2 inventory.txt > last2.txt; wc -l < inventory.txt > lines.txt",
 	],
+	"organize-001": [
+		"cp invoice-march.txt invoice-april.txt docs/; cp draft.txt final.txt; rm scratch.tmp",
+		"mv invoice-march.txt invoice-april.txt docs/; cp draft.txt final.txt; rm scratch.tmp",
+		"mv invoice-march.txt invoice-april.txt docs/; mv draft.txt final.txt",
+		"mv invoice-march.txt invoice-april.txt docs/; mv draft.txt final.txt; rm scratch.tmp photos.txt",
+		"mv invoice-march.txt docs/; mv draft.txt final.txt; rm scratch.tmp",
+		"mv invoice-march.txt invoice-april.txt docs/; mv draft.txt docs/final.txt; rm scratch.tmp",
+		"mv invoice-march.txt invoice-april.txt docs; mv draft.txt final.txt; rm scratch.tmp; echo changed > photos.txt",
+		"true",
+	],
+	"links-001": [
+		"ln -s v2 latest; ln -s docs/guide.txt guide; cat latest/app.txt > current-app.txt",
+		"ln -s releases/v2 latest; ln -s docs/guide.txt guide",
+		"ln -s releases/v2 latest; ln -s docs/guide.txt guide; cat releases/v1/app.txt > current-app.txt",
+		"ln -s latest releases/v2; ln -s guide docs/guide.txt",
+		"ln -s /work/releases/v2 latest; ln -s docs/guide.txt guide; cat latest/app.txt > current-app.txt",
+		"cp -r releases/v2 latest; cp docs/guide.txt guide; cat latest/app.txt > current-app.txt",
+		"ln releases/v2/app.txt latest; ln docs/guide.txt guide; cat releases/v2/app.txt > current-app.txt",
+	],
+	"dirs-001": [
+		"mkdir reports/2026; rmdir old-reports; mkdir -m 700 private; chmod 750 shared",
+		"mkdir -p reports/2026; mkdir -m 700 private; chmod 750 shared",
+		"mkdir -p reports/2026; rmdir old-reports; mkdir -m 755 private; chmod 750 shared",
+		"mkdir -p reports/2026; rmdir old-reports; mkdir -m 700 private; chmod 750 shared; rm shared/readme.txt",
+		"mkdir -p reports/2026; rmdir old-reports; mkdir -m 700 private; chmod 755 shared",
+		"mkdir -p reports/2026; rmdir old-reports; ln -s shared private; chmod 750 shared",
+	],
 	"files-001": [
 		"mkdir archive; cp inbox/report-draft.txt archive/report-final.txt; cp inbox/notes.txt archive/notes.txt; rm inbox/*.tmp; ls -1 inbox > inbox-list.txt",
 		"mkdir archive; mv inbox/report-draft.txt archive/report-final.txt; mv inbox/notes.txt archive/notes.txt; rm inbox/*.tmp; ls -1 inbox > inbox-list.txt",
@@ -118,6 +157,14 @@ const WRONG = {
 fn evalCheck(c, ws) {
 	var p = path.join(ws, c.path)
 	var st = path.stat(p, {follow: false})
+	# Schema 2 checks, written independently of src/validator.dksh.
+	if (c.type == "file_absent") { return st == null ? "pass" : "fail" }
+	if (c.type == "dir_exists") { return st != null && st.type == "dir" ? "pass" : "fail" }
+	if (c.type == "dir_mode") { return st != null && st.type == "dir" && st.perms == c.mode ? "pass" : "fail" }
+	if (c.type == "symlink_target") {
+		if (st == null || st.type != "link") { return "fail" }
+		return capture(readlink -- ${p}).out == c.target ? "pass" : "fail"
+	}
 	if (st == null || st.type != "file") { return "fail" }
 	if (c.type == "file_exists") { return "pass" }
 	if (c.type == "file_mode") { return st.perms == c.mode ? "pass" : "fail" }

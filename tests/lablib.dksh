@@ -4,11 +4,15 @@
 
 pub fn workspace(dir, m) {
 	var ws = file.tempDir()
+	# Starting folders (schema 2) get their modes last, deepest first.
+	var dirs = list.sort(m["directories"] orelse [], fn(a, b) { return len(text.split(b.path, "/")) - len(text.split(a.path, "/")) })
+	for (d in dirs) { file.mkdir(path.join(ws, d.path)) }
 	for (f in m["fixtures"] orelse []) {
 		file.mkdir(path.dir(path.join(ws, f.path)))
 		file.copy(path.join(dir, "fixtures", f.source), path.join(ws, f.path))
 		sh -c 'chmod "$1" "$2"' sh ${f.mode} ${path.join(ws, f.path)}
 	}
+	for (d in dirs) { sh -c 'chmod "$1" "$2"' sh ${d.mode} ${path.join(ws, d.path)} }
 	return ws
 }
 

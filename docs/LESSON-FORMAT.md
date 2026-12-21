@@ -1,4 +1,4 @@
-# Lesson pack format, proposed schema version 1
+# Lesson pack format, schema versions 1 and 2
 
 A lesson is a directory with lesson.toml, lesson.md, hints.md, solution.md and
 optional fixtures/. Treat Markdown as untrusted display content; no executable
@@ -16,7 +16,7 @@ empty components, dot or dot-dot segments, links or special files.
 
 | Section / field | Type and semantics |
 | --- | --- |
-| schema_version | integer, exactly 1 |
+| schema_version | integer, 1 or 2. Version 2 is needed for the four checks and the `directories` table marked "(v2)" below; a version 1 manifest that uses them is rejected. A reader accepts both |
 | lesson.id, title, category | nonempty strings; unique stable lesson ID |
 | lesson.revision | positive integer; increment for substantive exercise changes |
 | lesson.difficulty | integer 1–5 |
@@ -29,6 +29,7 @@ empty components, dot or dot-dot segments, links or special files.
 | environment.network | boolean; must be false for v1 |
 | environment.root | boolean; must be false for v1 |
 | fixtures | optional array of source, path, mode tables |
+| directories | (v2) optional array of path, mode tables: empty starting folders |
 | objectives | nonempty array of objective tables |
 
 Fixture source is a regular file beneath fixtures/; path is destination relative
@@ -37,16 +38,35 @@ to the learner's workspace. Mode is a four-digit octal string such as "0644"
 parent directories safely and must reject conflicting destination paths.
 
 Each objective contains unique id (slug), description (text), and check
-(an inline table). v1 check types:
+(an inline table). Check types:
 
-| check.type | Required fields | Success |
-| --- | --- | --- |
-| file_exists | path | regular file exists (not a symlink) |
-| file_mode | path, mode | regular file permission bits exactly match mode |
-| file_contents | path, text | exact UTF-8 bytes equal text including newlines |
+| check.type | Schema | Required fields | Success |
+| --- | --- | --- | --- |
+| file_exists | 1 | path | regular file exists (not a symlink) |
+| file_mode | 1 | path, mode | regular file permission bits exactly match mode |
+| file_contents | 1 | path, text | exact UTF-8 bytes equal text including newlines |
+| dir_exists | 2 | path | a real folder is at path (a link to a folder does not count) |
+| dir_mode | 2 | path, mode | a real folder whose permission bits exactly match mode |
+| file_absent | 2 | path | nothing at all exists at path; a file, folder, link (even a dangling one) or special file means fail. If the inspection fails the result is `error`, never `pass` |
+| symlink_target | 2 | path, target | path is a symbolic link whose stored text equals target. `target` must be a safe relative path (no leading `/`, no `.` or `..` part, at most 255 characters). The link is never followed or opened, and its text is never shown to the learner |
 
 Unknown checks are rejected. Paths are workspace-relative. No raw commands,
-regex engines, shell evaluation, host selectors or dynamic expressions in v1.
+regex engines, shell evaluation, host selectors or dynamic expressions.
+`file_absent` is easy to pass by doing nothing, so a lesson pairs it with a
+positive check on the new location (a move is "present there" and "absent here").
+
+### Starting folders (v2)
+
+```toml
+[[directories]]
+path = "inbox"       # workspace-relative safe path
+mode = "0755"        # four-digit octal, no special bits
+```
+
+At most 64 entries. A folder may be the parent of fixture files or of other
+folders. It cannot have the same path as a fixture file, sit under one, or be
+listed twice. Folders get their mode after all files are written, deepest first,
+so a locked folder (for example `0555`) can still hold its starting files.
 All objectives must pass to complete a lesson. Return status pass, fail or
 error per objective; distinguish actual incorrect results from inspection
 failure. Never grant completion on infrastructure error.
