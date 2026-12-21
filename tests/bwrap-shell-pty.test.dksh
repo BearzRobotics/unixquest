@@ -309,3 +309,32 @@ test "organize-001 end to end with a real bash: copying is told apart from movin
 		assert(saved.lessons["organize-001"] == null, "nothing may be saved for a failed attempt")
 	})
 }
+
+# ---- scripting lesson through the real menu (DKSH track) ----------------------
+
+fn pathNumber(id) {
+	var ps = toml.load("${sys.scriptDir()}/../curriculum/paths.toml").paths
+	for (i in 0..len(ps)) { if (ps[i].id == id) { return i + 1 } }
+	assert(false, "no path ${id}")
+}
+
+const GREET_LINE = 'var name = "world"; if (len(args) > 0) { name = args[0] }; print("Hello, ${name}!\\n")'
+
+test "dksh-001 end to end: write a script in the real dksh shell, run it, validate it by running it in a judge sandbox" {
+	runIf(fn() {
+		var steps = [[0.8, "2\\n"], [0.8, "${pathNumber("scripting-dksh")}\\n"], [0.8, "1\\n"], [0.8, "4\\n"], [0.8, "1\\n"]]
+		list.push(steps, [1.6, "echo '" + GREET_LINE + "' > greet.dksh\\n"])
+		list.push(steps, [1.6, "dksh greet.dksh Ada\\n"])
+		list.push(steps, [0.6, "exit\\n"])
+		list.push(steps, [1.2, "2\\n"])
+		var m = menuSession(steps, ["first-steps-001", "terminal-001", "redirection-001"])
+		assert(text.contains(m.screen, "Opening a dksh shell inside the lab"), m.screen)
+		assert(text.contains(m.screen, "Hello, Ada!"), m.screen)
+		assert(text.contains(m.screen, "PASS: greet.dksh exists and has no syntax errors."), m.screen)
+		assert(text.contains(m.screen, "PASS: greet.dksh greets the name it is given"), m.screen)
+		assert(text.contains(m.screen, "Lesson completed! You earned 125 XP."), m.screen)
+		var saved = json.parse(file.read(path.join(m.data, "progress.json")))
+		assert(saved.lessons["dksh-001"].xp_awarded == 125)
+		assert(path.type(m.labs) != "dir" || len(file.list(m.labs)) == 0, "a lab was left behind")
+	})
+}

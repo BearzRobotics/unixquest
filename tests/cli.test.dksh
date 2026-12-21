@@ -250,7 +250,8 @@ test "list shows every lesson in learning-path order with status words" {
 	testing.eq(len(lines), every)
 	assert(text.startsWith(lines[0], "new        first-steps-001"), lines[0])
 	assert(text.contains(lines[0], "25 XP  Your first command"), lines[0])
-	var lastPath = toml.load("${sys.scriptDir()}/../curriculum/paths.toml").paths[1].lessons
+	var allPaths = toml.load("${sys.scriptDir()}/../curriculum/paths.toml").paths
+	var lastPath = allPaths[len(allPaths) - 1].lessons
 	assert(text.contains(lines[len(lines) - 1], lastPath[len(lastPath) - 1]), lines[len(lines) - 1])
 }
 

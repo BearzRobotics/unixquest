@@ -41,3 +41,17 @@ redirection-001, find-001, then permissions-001 and -002.
 | textools-001 | Sort, unique and count | redirection-001 | bash, dksh | draft |
 | viewing-001 | Peek at long files | redirection-001 | bash, dksh | draft; head, tail, wc -l, picking one line |
 | grep-001 | Search inside files | viewing-001 | bash, dksh | draft; grep -i, -v, -c, -rl (checked with ugrep 7.8 as grep) |
+
+## scripting (DKSH track first)
+
+Scripting lessons use schema 3 (checks that run the learner's script in a throwaway
+sandbox, docs/SCRIPT-VALIDATION-PROPOSAL.md). Bash and DKSH are different
+languages, so each lesson teaches exactly one (`shells` has one entry) and the DKSH
+lessons come first. Bash scripting lessons are planned and not written yet.
+
+| Lesson | Title | Requires | Shells verified | Status |
+| --- | --- | --- | --- | --- |
+| dksh-001 | Your first DKSH script | redirection-001 | dksh | draft; schema 3 (`script_syntax`, `script_run`) |
+
+Planned next in this track: arguments and exit status, conditionals, loops,
+functions, reading input, errors and debugging; then the same topics for Bash.

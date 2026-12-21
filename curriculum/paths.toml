@@ -27,3 +27,8 @@ lessons = [
 id = "text-processing"
 title = "Text processing"
 lessons = ["textools-001", "viewing-001", "grep-001"]
+
+[[paths]]
+id = "scripting-dksh"
+title = "Scripting with DKSH"
+lessons = ["dksh-001"]

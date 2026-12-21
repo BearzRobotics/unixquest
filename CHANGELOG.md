@@ -6,7 +6,10 @@
   docs/SCRIPT-VALIDATION-PROPOSAL.md): lesson schema 3 with `script_syntax` and
   `script_run` checks, a backend `judge` operation that runs a learner's script in
   a throwaway sandbox on a copy of the workspace, and exact, data-only comparison
-  in the validator. One language per scripting lesson. No scripting lessons yet.
+  in the validator. One language per scripting lesson.
+- First scripting lesson: dksh-001 "Your first DKSH script" (path "Scripting with
+  DKSH"), verified by the solution checker, the transcript checker, a real-backend
+  engine test and a typed session through the real menu with a real dksh shell.
   31 deliberate breakages of the new code were each caught by a test.
 
 - Proposal (not implemented, not approved): docs/SCRIPT-VALIDATION-PROPOSAL.md,

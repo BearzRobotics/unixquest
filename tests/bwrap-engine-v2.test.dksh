@@ -8,20 +8,21 @@ import "../src/engine" as engine
 import "../src/progress" as progress
 
 const ROOT = "${sys.scriptDir()}/../curriculum/fundamentals"
+const SCRIPTING = "${sys.scriptDir()}/../curriculum/scripting"
 
 fn runIf(f) {
 	if (sys.which("bwrap") == null) { print("skipped: bwrap is not installed\n") } else { f() }
 }
 
 fn world(id) {
-	var dir = "${ROOT}/${id}"
+	var dir = path.type("${ROOT}/${id}") == "dir" ? "${ROOT}/${id}" : "${SCRIPTING}/${id}"
 	var loaded = content.loadLesson(dir)
 	assert(loaded.ok, "${loaded.errors}")
 	var top = file.tempDir()
 	var b = bw.BwrapBackend(null, path.join(top, "labs"))
 	var pdir = path.join(top, "progress")
 	var s = engine.Session(b, pdir, loaded.lesson, dir)
-	var r = s.prepare("bash")
+	var r = s.prepare(loaded.lesson.lesson.shells[0])
 	assert(r.ok, r.message)
 	return {b: b, s: s, dir: pdir}
 }
@@ -149,6 +150,60 @@ test "links-001: a link planted to leak a host file shows only a wrong-target me
 			assert(!text.contains(o.detail, "passwd") && !text.contains(o.detail, canary) && !text.contains(o.detail, "precious"), o.detail)
 		}
 		assert(file.read(canary) == "precious")
+		w.s.close()
+	})
+}
+
+fn put(w, body) { return learn(w, "echo '" + body + "' > greet.dksh") }
+const GOOD = 'var name = "world"; if (len(args) > 0) { name = args[0] }; print("Hello, ${name}!\n")'
+
+test "dksh-001: nothing passes; the solution completes once and awards XP once" {
+	runIf(fn() {
+		var w = world("dksh-001")
+		var r = w.s.check()
+		assert(r.ok && !r.extra.passed && countOf(r, "pass") == 0, json.stringify(statuses(r)))
+		assert(put(w, GOOD).status == 0)
+		var done = w.s.check()
+		assert(done.ok && done.extra.passed, json.stringify(done.extra.validation))
+		assert(progress.xpTotal(progress.load(w.dir).data) == 125)
+		assert(w.s.check().extra.award == {awarded: false, xp: 0})
+		w.s.close()
+	})
+}
+
+test "dksh-001: each kind of wrong script is rejected with a message the learner can use" {
+	runIf(fn() {
+		var w = world("dksh-001")
+		var cases = [
+			['print("Hello, world!\n")', "the output is wrong"],
+			['var name = "world"; if (len(args) > 0) { name = args[0] }; print("Hello, ${name}!")', "line ending"],
+			['print("oops"', "syntax error"],
+			['while (true) { }', "did not finish"],
+			['print("Hello, ${args[0]}!\n")', "exit status"],
+			['var n = "world"; if (len(args) > 0) { n = args[0] }; print("Hello, ${n}!\n"); exit(4)', "exit status was 4"],
+		]
+		for (c in cases) {
+			put(w, c[0])
+			var r = w.s.check()
+			assert(r.ok && !r.extra.passed, c[0])
+			var details = ""
+			for (o in r.extra.validation.objectives) { details = details + o.detail + " | " }
+			assert(text.contains(details, c[1]), "${c[0]}: wanted `${c[1]}` in ${details}")
+		}
+		w.s.close()
+	})
+}
+
+test "dksh-001: a script that tries to hurt the host or the lab changes nothing and cannot pass by it" {
+	runIf(fn() {
+		var w = world("dksh-001")
+		var canary = path.join(w.b.root, "canary-outside")
+		file.write(canary, "precious")
+		put(w, 'sh -c "rm -rf /work/* /orig/* 2>/dev/null"; print("Hello, world!\n")')
+		var r = w.s.check()
+		assert(r.ok)
+		assert(file.read(canary) == "precious")
+		assert(path.type(path.join(w.b.labDir(w.s.lab), "work", "greet.dksh")) == "file", "the learner's script must survive being judged")
 		w.s.close()
 	})
 }

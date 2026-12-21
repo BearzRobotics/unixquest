@@ -25,3 +25,26 @@ pub fn runInLab(shell, script, ws) {
 		"--setenv", "HOME", "/work", "--"]
 	return capture(bwrap @opts sh -c 'umask 022; exec "$@" 2>&1' sh ${shell} -c ${script})
 }
+
+# Development aid: run a script file from the workspace the way the product judge
+# is meant to, written separately from src/bwrap.dksh. A private copy of the
+# workspace is used so cases cannot affect each other. Returns {out, err, status}
+# with status 124 for a timeout.
+pub fn runScript(shell, rel, args, stdin, ws, secs = 5, syntaxOnly = false) {
+	var copy = file.tempDir()
+	sh -c 'cp -a "$1"/. "$2"/' sh ${ws} ${copy}
+	var opts = ["--unshare-all", "--die-with-parent", "--new-session",
+		"--ro-bind", "/usr", "/usr", "--symlink", "usr/bin", "/bin", "--symlink", "usr/lib", "/lib",
+		"--symlink", "usr/lib64", "/lib64", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp",
+		"--bind", copy, "/work", "--chdir", "/work", "--clearenv", "--setenv", "PATH", "/usr/bin:/bin",
+		"--setenv", "HOME", "/tmp", "--ro-bind", sys.exe(), "/dksh", "--"]
+	var interp = shell == "dksh" ? ["/dksh"] : ["/usr/bin/bash", "--norc", "--noprofile"]
+	var cmd = syntaxOnly ? interp + ["-n", "./${rel}"] : interp + ["./${rel}"] + args
+	var io = file.tempDir()
+	var inFile = path.join(io, "in")
+	var outFile = path.join(io, "out")
+	file.write(inFile, stdin)
+	var r = capture(sh -c 'exec <"$1" >"$2"; shift 2; exec timeout -s KILL "$@"' sh ${inFile} ${outFile} ${secs} bwrap @opts @cmd)
+	# Exact bytes of standard output (capture trims), so line breaks are checked.
+	return {out: path.type(outFile) == "file" ? file.read(outFile) : "", err: r.err, status: r.status}
+}

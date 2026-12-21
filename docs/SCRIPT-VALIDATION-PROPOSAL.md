@@ -145,5 +145,5 @@ All with throwaway directories and harmless canaries.
 
 Implementation status (2026-12-21): the backend `judge` operation, schema 3
 (`script_syntax`, `script_run`), the validator and their tests exist; the `files`
-list of a case is not implemented; no scripting lesson exists yet. Work order was: backend `judge` operation and limits, the two checks, hostile-script
+list of a case is not implemented; the first lesson, dksh-001, exists. Work order was: backend `judge` operation and limits, the two checks, hostile-script
 tests, then the first scripting lessons (DKSH track first).

@@ -23,9 +23,16 @@ fn lessonDirs() {
 }
 const DIRS = lessonDirs()
 
+# A command that writes `body` (single-quoted, so nothing is expanded) to a file.
+fn put(body, name) { return "echo '" + body + "' > " + name }
+
 # Solutions mirror each lesson's solution.md. Alternates prove the check
 # accepts different valid methods.
 const SOLUTIONS = {
+	"dksh-001": [
+		put('var name = "world"; if (len(args) > 0) { name = args[0] }; print("Hello, ${name}!\n")', "greet.dksh"),
+		put('if (len(args) > 0) { print("Hello, ${args[0]}!\n") } else { print("Hello, world!\n") }', "greet.dksh"),
+	],
 	"textools-001": [
 		"sort votes.txt > sorted.txt; sort votes.txt | uniq > colours.txt; sort votes.txt | uniq | wc -l > count.txt",
 		"sort votes.txt > sorted.txt; sort -u votes.txt > colours.txt; wc -l < colours.txt > count.txt",
@@ -97,6 +104,19 @@ const SOLUTIONS = {
 
 # Wrong attempts that must NOT pass every objective.
 const WRONG = {
+	"dksh-001": [
+		"true",
+		put('print("Hello, world!\n")', "greet.dksh"),
+		put('var name = "world"; if (len(args) > 0) { name = args[0] }; print("Hello, ${name}!")', "greet.dksh"),
+		put('var name = "world"; if (len(args) > 0) { name = args[0] }; print("hello, ${name}!\n")', "greet.dksh"),
+		put('var name = "world"; if (len(args) > 0) { name = args[0] }; print("Hello, ${name}!\n"', "greet.dksh"),
+		put('print("Hello, ${args[0]}!\n")', "greet.dksh"),
+		put('var name = "world"; if (len(args) > 0) { name = args[0] }; print("Hello, ${name}!\n"); exit(1)', "greet.dksh"),
+		put('while (true) { }', "greet.dksh"),
+		put('var name = "world"; if (len(args) > 0) { name = args[0] }; print("Hello, name!\n")', "greet.dksh"),
+		"mkdir greet.dksh",
+		"ln -s /etc/passwd greet.dksh",
+	],
 	"textools-001": ["sort votes.txt > sorted.txt; uniq votes.txt > colours.txt; uniq votes.txt | wc -l > count.txt", "sort votes.txt > sorted.txt; sort -u votes.txt > colours.txt; sort votes.txt | wc -l > count.txt"],
 	"first-steps-001": ["echo -n My first command > first.txt", "echo my first command > first.txt", "echo My first command"],
 	"hidden-001": ["cp readme.txt found.txt", "echo 'Code word: harbor' > found.txt; echo extra >> found.txt"],
@@ -159,6 +179,16 @@ fn evalCheck(c, ws) {
 	var st = path.stat(p, {follow: false})
 	# Schema 2 checks, written independently of src/validator.dksh.
 	if (c.type == "file_absent") { return st == null ? "pass" : "fail" }
+	# Schema 3: run the script in a copy of the workspace, compare exactly.
+	if (c.type == "script_syntax" || c.type == "script_run") {
+		if (st == null || st.type != "file") { return "fail" }
+		if (c.type == "script_syntax") { return lab.runScript(c.shell, c.path, [], "", ws, 5, true).status == 0 ? "pass" : "fail" }
+		for (k in c.cases) {
+			var r = lab.runScript(c.shell, c.path, k["args"] orelse [], k["stdin"] orelse "", ws, k["timeout_seconds"] orelse 5)
+			if (r.status != k.status || r.out != k.stdout) { return "fail" }
+		}
+		return "pass"
+	}
 	if (c.type == "dir_exists") { return st != null && st.type == "dir" ? "pass" : "fail" }
 	if (c.type == "dir_mode") { return st != null && st.type == "dir" && st.perms == c.mode ? "pass" : "fail" }
 	if (c.type == "symlink_target") {
