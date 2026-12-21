@@ -130,6 +130,39 @@ control characters).
   `||`, or is wrapped in `status()`, `capture()` or `try`.
 - `$?` does not exist; use `status()`.
 
+## For the DKSH scripting lessons (read from DKSH's own docs, then probed)
+
+Sources read 2026-12-21: `docs/llm.md`, and in `language.md` the sections on
+control flow, capturing output and status, try/catch, exit status, script
+arguments and known limits; `advanced-scripting.md` ("Failure: what stops a
+script", "Tests", "Debugging"); `shell.md` "Coming from bash"; `style.md`. The DKSH
+documentation describes the DKSH repository, which is newer than the installed
+0.16.0-alpha.5, so every lesson feature is probed on the installed version.
+
+Probed on 0.16.0-alpha.5 (works): `exit(3)` (status 3); an uncaught failed command
+ends the script with that command's status (7 stays 7); `error(CommandError("bad",
+2))` ends it with status 2 and prints `error: bad`; `status(cmd)` gives the status
+without raising; `cmd || print(...)` handles a failure; `cli.parse({}, {about})`
+puts the arguments in `opts.args`; `dksh --test FILE` runs `test "name" { ... }`
+blocks; `dksh -x` traces commands; `dksh -n` checks syntax; `input()`, `printErr()`.
+
+Not on 0.16.0-alpha.5: `sys.requires` and `sys.version` (documented for a newer
+build). Lessons must not use them until the minimum supported version is raised.
+
+Facts to teach exactly as DKSH states them: a statement starting with a name that is
+not a variable or function is a command; `status()` (expression) or bare `status`
+(statement) replaces `$?`; `-e` is on by default in scripts and `set +e` turns it
+off; a failure you look at (condition, `||`, `&&`, `!`, `status()`, `capture()`) does
+not stop the script; `var` declares, `const` is read-only; `for (i in 0..n)` is
+half-open; `list.push` appends; there is no `range()`, `eval`, here-document or
+brace expansion.
+
+Planned DKSH track (each its own lesson, in this order): dksh-001 first script
+(done); arguments and `cli.parse`; exit status, `status()` and `exit`; conditions
+and failures that do not stop a script; loops and lists; functions; reading input
+and files; errors with `try`/`catch`/`finally`; tests with `dksh --test`; debugging
+with `-n` and `-x`.
+
 ## Unverified and next probes
 
 - `ui.menu` full-screen mode was driven once by hand through a pseudo-terminal
