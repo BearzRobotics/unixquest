@@ -271,6 +271,18 @@ folders that only exist because a fixture file is inside them are set to 0755, s
 `ls -ld` does not depend on the user's umask (a second place where FenrirOS's
 umask 002 showed up).
 
+## The judge sandbox (schema 3)
+
+`judge` runs a learner's script for a script check. It is a fresh bubblewrap
+sandbox with the same protections as a lab, plus: the lab workspace bound
+read-only at `/orig` and copied inside the sandbox into a 16 MiB tmpfs at `/work`
+(so every call starts clean and nothing is written back), memory 512 MiB, files
+1 MiB, CPU 30 s, the lab's process limit, and a wall-clock limit set by the case
+(1 to 30 s). Standard input, output and error are files on the host that only the
+wrapper opens; output over 64 KiB is flagged and discarded. Needs bubblewrap with
+`--size` (0.11.1 here and 0.13.1 on FenrirOS were tested; 0.8.0 is the general
+minimum and was not tested with the judge). Tests: tests/bwrap-judge.test.dksh.
+
 ## Tested on other systems
 
 | System | Result |

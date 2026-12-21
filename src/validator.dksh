@@ -73,8 +73,59 @@ fn checkV2(backend, lab, o) {
 	return one(o.id, o.description, "fail", "${c.path} has mode ${s.data.perms}, not ${c.mode}")
 }
 
+# Learner output made safe to print: control characters (including terminal escape
+# sequences), the C1 range and invisible direction marks become `?`, newlines and
+# tabs are shown as \n and \t, and the text is cut short.
+pub fn safeText(s, max = 160) {
+	var t = text.replace(text.replace(s, "\n", "\\n"), "\t", "\\t")
+	t = regex('[\x00-\x1f\x7f\u{80}-\u{9f}\u{200b}-\u{200f}\u{202a}-\u{202e}\u{2066}-\u{2069}]').replace(t, "?")
+	if (len(t) > max) { t = text.slice(t, 0, max) + "..." }
+	return t
+}
+
+fn judgeProblem(r) {
+	return len(r.diagnostics) > 0 ? r.diagnostics[0] : "the script could not be run"
+}
+
+# Schema 3 checks: the learner's script is run, or only syntax-checked, by the
+# backend's judge in a throwaway sandbox. Which inputs and what output to expect
+# come from lesson data; the comparison happens here, exactly, never with patterns.
+fn checkV3(backend, lab, o) {
+	var c = o.check
+	var s = stat(backend, lab, c.path)
+	if (!s.ok) { return one(o.id, o.description, "error", "could not inspect ${c.path}: ${s.why}") }
+	if (s.data.kind == "none") { return one(o.id, o.description, "fail", "${c.path} does not exist") }
+	if (s.data.kind != "file") { return one(o.id, o.description, "fail", "${c.path} is ${kindWord(s.data.kind)}, not a regular file") }
+	if (c.type == "script_syntax") {
+		var r = backend.judge(lab, {mode: "syntax", shell: c.shell, path: c.path})
+		if (r.status != "ok") { return one(o.id, o.description, "error", "could not check ${c.path}: ${judgeProblem(r)}") }
+		if (r.data.timedOut) { return one(o.id, o.description, "fail", "${c.path}: the syntax check took too long") }
+		if (r.data.code == 0) { return one(o.id, o.description, "pass", "${c.path} has no syntax errors") }
+		var why = r.data.stderr != "" ? ": ${safeText(r.data.stderr)}" : ""
+		return one(o.id, o.description, "fail", "${c.path} has a syntax error${why}")
+	}
+	var n = 0
+	for (k in c.cases) {
+		n += 1
+		var label = len(c.cases) > 1 ? "case ${n} of ${len(c.cases)}" : "the script"
+		var ran = backend.judge(lab, {mode: "run", shell: c.shell, path: c.path, args: k["args"] orelse [], stdin: k["stdin"] orelse "",
+			timeout_seconds: k["timeout_seconds"] orelse 5})
+		if (ran.status != "ok") { return one(o.id, o.description, "error", "could not run ${c.path}: ${judgeProblem(ran)}") }
+		var d = ran.data
+		if (d.timedOut) { return one(o.id, o.description, "fail", "${label}: the script did not finish within ${k["timeout_seconds"] orelse 5} seconds (an endless loop?)") }
+		if (d.tooMuch) { return one(o.id, o.description, "fail", "${label}: the script printed far too much output") }
+		if (d.notText) { return one(o.id, o.description, "fail", "${label}: the script printed something that is not plain text") }
+		if (d.code != k.status) { return one(o.id, o.description, "fail", "${label}: the exit status was ${d.code}, expected ${k.status}${d.stderr != "" ? "; error output: " + safeText(d.stderr) : ""}") }
+		var want = k["stdout"] orelse ""
+		if (d.stdout != want) { return one(o.id, o.description, "fail", "${label}: the output is wrong, ${diffHint(d.stdout, want)}; the script printed: ${safeText(d.stdout)}") }
+		if ((k["stderr_empty"] orelse false) && d.stderr != "") { return one(o.id, o.description, "fail", "${label}: the script printed error messages: ${safeText(d.stderr)}") }
+	}
+	return one(o.id, o.description, "pass", "${c.path} behaved as expected${len(c.cases) > 1 ? " in all ${len(c.cases)} cases" : ""}")
+}
+
 pub fn checkObjective(backend, lab, o) {
 	var c = o.check
+	if (list.contains(["script_syntax", "script_run"], c.type)) { return checkV3(backend, lab, o) }
 	if (list.contains(["dir_exists", "dir_mode", "file_absent", "symlink_target"], c.type)) { return checkV2(backend, lab, o) }
 	if (!list.contains(["file_exists", "file_mode", "file_contents"], c.type)) { return one(o.id, o.description, "error", "unknown check type") }
 	var s = stat(backend, lab, c.path)

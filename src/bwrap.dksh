@@ -97,6 +97,7 @@ pub fn realHost() {
 		},
 		# Run with the real terminal as input and output; the status of the command.
 		attach: fn(argv, statusPath) { return status(@argv) },
+		scratchDir: fn() { return file.tempDir() },
 		inspectorPath: fn() { return path.join(sys.scriptDir(), "inspector.dksh") },
 		# Start time of a process from /proc, "unsupported" without /proc, null if
 		# the process does not exist. Pairing pid with start time defeats pid reuse.
@@ -145,6 +146,17 @@ const LIMIT_WALL_SECONDS = 14400
 # the user's current count plus this headroom. It caps what the lab can start
 # and does not affect the user's other programs (measured: docs/BACKEND-BWRAP.md).
 const LIMIT_TASK_HEADROOM = 512
+# The judge (script checks, docs/SCRIPT-VALIDATION-PROPOSAL.md): tighter than a lab.
+const JUDGE_MEMORY_KB = 524288
+const JUDGE_FILE_BLOCKS = 1024
+const JUDGE_CPU_SECONDS = 30
+const JUDGE_TMPFS_BYTES = 16777216
+const JUDGE_MAX_OUTPUT = 65536
+const JUDGE_MAX_STDIN = 4096
+const JUDGE_MAX_ARGS = 8
+const JUDGE_MAX_ARG_LEN = 256
+const JUDGE_DEFAULT_SECONDS = 5
+const JUDGE_MAX_SECONDS = 30
 
 pub fn validId(id) { return type(id) == "string" && regex(ID_PATTERN).match(id) != null }
 
@@ -573,6 +585,77 @@ pub class BwrapBackend {
 			return fail("the inspection gave an unreadable answer")
 		}
 		return backend.result("ok", [], lab, {kind: kind, perms: perms, size: size})
+	}
+
+	# Run (or only syntax-check) one learner script in a FRESH, tighter sandbox and
+	# report what happened. The workspace is bound read-only and copied inside the
+	# sandbox into a size-limited tmpfs, so nothing the script does reaches the
+	# learner's lab or the host, and each call starts from the same files.
+	# request: {mode: "run"|"syntax", shell: "bash"|"dksh", path, args, stdin,
+	# timeout_seconds}. Data: {code, stdout, stderr, timedOut, tooMuch, notText}.
+	# The judge only reports facts; deciding pass or fail is src/validator.dksh.
+	fn judge(lab, request) {
+		if (!validId(lab) || !list.contains(list.keys(self.labs), lab)) {
+			return backend.result("invalid", ["unknown lab"], null, null)
+		}
+		var bad = fn(msg) { return backend.result("invalid", [msg], lab, null) }
+		if (type(request) != "map") { return bad("bad judge request") }
+		var mode = request["mode"] orelse null
+		var shell = request["shell"] orelse null
+		var argList = request["args"] orelse []
+		var stdin = request["stdin"] orelse ""
+		var secs = request["timeout_seconds"] orelse JUDGE_DEFAULT_SECONDS
+		if (mode != "run" && mode != "syntax") { return bad("unknown judge mode") }
+		if (shell != "bash" && shell != "dksh") { return bad("unknown shell") }
+		if (!content.safeRelPath(request["path"] orelse null)) { return bad("unsafe path") }
+		if (type(argList) != "array" || len(argList) > JUDGE_MAX_ARGS) { return bad("too many arguments") }
+		for (a in argList) {
+			if (type(a) != "string" || len(a) > JUDGE_MAX_ARG_LEN || !text.isUtf8(a) || text.contains(a, "\0")) { return bad("a bad argument") }
+		}
+		if (type(stdin) != "string" || len(stdin) > JUDGE_MAX_STDIN || !text.isUtf8(stdin) || text.contains(stdin, "\0")) { return bad("bad standard input") }
+		if (type(secs) != "int" || secs < 1 || secs > JUDGE_MAX_SECONDS) { return bad("the time limit must be 1 to ${JUDGE_MAX_SECONDS} seconds") }
+		if (!self.labs[lab].setup) { return backend.result("invalid", ["this lab is not set up"], lab, null) }
+		if (!self.probeDone || self.probeError != null) { return unavailable(self.probeError orelse "the sandbox has not been checked") }
+		var h = self.host
+		var bw = h.which("bwrap")
+		var bash = h.which("bash")
+		if (bw == null || h.which("timeout") == null || bash == null) { return unavailable("bubblewrap, timeout or bash is missing") }
+		var tasks = h.taskCount()
+		if (tasks == null) { return unavailable("cannot count your running processes, so the process limit could not be set") }
+		var work = path.join(self.labDir(lab), "work")
+		if (path.type(work) != "dir") { return backend.result("error", ["the lab workspace is missing"], lab, null) }
+
+		var scratch = h.scratchDir()
+		var inFile = path.join(scratch, "stdin")
+		var outFile = path.join(scratch, "stdout")
+		var errFile = path.join(scratch, "stderr")
+		var statusPath = path.join(scratch, "status.json")
+		file.write(inFile, stdin)
+		var interp = shell == "bash" ? ["/usr/bin/bash", "--norc", "--noprofile"] : ["/dksh"]
+		var target = "./${request["path"]}"
+		var command = mode == "syntax" ? interp + ["-n", target] : interp + (shell == "bash" ? ["--"] : []) + [target] + argList
+		var binds = ["--ro-bind", work, "/orig", "--size", "${JUDGE_TMPFS_BYTES}", "--tmpfs", "/work", "--chdir", "/work",
+			"--setenv", "HOME", "/tmp", "--setenv", "LANG", "C", "--json-status-fd", "3"]
+		if (shell == "dksh") { binds = binds + ["--ro-bind", h.dkshExe(), "/dksh"] }
+		var inner = ["/usr/bin/bash", "-c", 'cp -a /orig/. /work/ || exit 98; exec "$@"', "bash"] + command
+		var wrapper = 'ulimit -v "$1" || exit 97; ulimit -f "$2" || exit 97; ulimit -t "$3" || exit 97; ulimit -u "$4" 2>/dev/null || ulimit -S -u hard || exit 97; ulimit -c 0 || exit 97; umask 022 || exit 97; exec 3>"$5" 0<"$6" >"$7" 2>"$8" || exit 97; shift 8; exec "$@"'
+		var argv = [bash, "-c", wrapper, "bash", "${JUDGE_MEMORY_KB}", "${JUDGE_FILE_BLOCKS}", "${JUDGE_CPU_SECONDS}", "${tasks + self.taskHeadroom}",
+			statusPath, inFile, outFile, errFile, "timeout", "-s", "KILL", "${secs}", bw]
+		argv = argv + baseArgs(binds) + ["--"] + inner
+		var r = h.run(argv)
+		var code = self.exitCode(statusPath)
+		var timedOut = code == null && r.status == 137
+		if (code == null && !timedOut) { return backend.result("error", ["the sandbox did not run the script"], lab, null) }
+		if (code == 98) { return backend.result("error", ["the workspace could not be copied into the judge sandbox"], lab, null) }
+		var data = {code: timedOut ? null : code, stdout: "", stderr: "", timedOut: timedOut, tooMuch: false, notText: false}
+		for (pair in [["stdout", outFile], ["stderr", errFile]]) {
+			if (path.type(pair[1]) != "file") { return backend.result("error", ["the script output could not be read"], lab, null) }
+			if (path.stat(pair[1]).size > JUDGE_MAX_OUTPUT) { data["tooMuch"] = true } else {
+				var body = file.read(pair[1])
+				if (!text.isUtf8(body)) { data["notText"] = true } else { data[pair[0]] = body }
+			}
+		}
+		return backend.result("ok", [], lab, data)
 	}
 
 	# Put the workspace back exactly as `setup` made it. Saved progress is not

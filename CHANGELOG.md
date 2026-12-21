@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Script validation, milestone 0.4.0 groundwork (approved design in
+  docs/SCRIPT-VALIDATION-PROPOSAL.md): lesson schema 3 with `script_syntax` and
+  `script_run` checks, a backend `judge` operation that runs a learner's script in
+  a throwaway sandbox on a copy of the workspace, and exact, data-only comparison
+  in the validator. One language per scripting lesson. No scripting lessons yet.
+  31 deliberate breakages of the new code were each caught by a test.
+
 - Proposal (not implemented, not approved): docs/SCRIPT-VALIDATION-PROPOSAL.md,
   a data-only way to check learners' scripts by running them in a separate judge
   sandbox, for milestone 0.4.0.

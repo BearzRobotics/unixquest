@@ -1,0 +1,134 @@
+# Schema 3 checks (script_syntax, script_run) against the FAKE backend, which
+# only reports what a registered "script" does. The comparison policy lives in
+# src/validator.dksh. Real-sandbox behaviour is in tests/bwrap-judge.test.dksh.
+import "../src/validator" as validator
+import "../src/backend" as backend
+
+fn world() {
+	var b = backend.FakeBackend()
+	var lab = b.create({network: false, root: false}).lab
+	b.setup(lab, [{path: "greet.dksh", mode: "0644", content: "x"}, {path: "dir", mode: "0755", kind: "dir"}])
+	return {b: b, lab: lab}
+}
+
+fn run(w, check) {
+	return validator.checkObjective(w.b, w.lab, {id: "o", description: "d", check: check})
+}
+
+fn runCheck(cases) { return {type: "script_run", path: "greet.dksh", shell: "dksh", cases: cases} }
+
+test "a correct script passes every case, and each case gets its own arguments, input and time limit" {
+	var w = world()
+	w.b.simScript("greet.dksh", fn(req) {
+		if (len(req.args) == 0) { return {code: 2, stderr: "usage\n"} }
+		return {stdout: "Hello, ${req.args[0]}!\n${req.stdin}"}
+	})
+	var r = run(w, runCheck([
+		{args: ["Ada"], stdin: "", stdout: "Hello, Ada!\n", status: 0},
+		{args: ["Bo"], stdin: "in\n", stdout: "Hello, Bo!\nin\n", status: 0, timeout_seconds: 9},
+		{args: [], stdout: "", status: 2},
+	]))
+	assert(r.status == "pass" && text.contains(r.detail, "all 3 cases"), json.stringify(r))
+	assert(len(w.b.judged) == 3)
+	assert(w.b.judged[1].args == ["Bo"] && w.b.judged[1].stdin == "in\n" && w.b.judged[1].timeout_seconds == 9 && w.b.judged[1].mode == "run" && w.b.judged[1].shell == "dksh")
+	assert(w.b.judged[0].timeout_seconds == 5, "default time limit")
+}
+
+test "wrong output, wrong status and unwanted error output each fail with an actionable message" {
+	var w = world()
+	w.b.simScript("greet.dksh", fn(req) { return {stdout: "Hello, ada!\n", code: 0, stderr: "oops\n"} })
+	var r = run(w, runCheck([{args: ["Ada"], stdout: "Hello, Ada!\n", status: 0}]))
+	assert(r.status == "fail" && text.contains(r.detail, "output is wrong") && text.contains(r.detail, "capital letters"), json.stringify(r))
+	assert(!text.contains(r.detail, "Hello, Ada!"), "the expected text must not be shown")
+	r = run(w, runCheck([{args: [], stdout: "Hello, ada!\n", status: 1}]))
+	assert(r.status == "fail" && text.contains(r.detail, "exit status was 0, expected 1"), json.stringify(r))
+	r = run(w, runCheck([{args: [], stdout: "Hello, ada!\n", status: 0, stderr_empty: true}]))
+	assert(r.status == "fail" && text.contains(r.detail, "error messages: oops"), json.stringify(r))
+	r = run(w, runCheck([{args: [], stdout: "Hello, ada!\n", status: 0}]))
+	assert(r.status == "pass", "stderr is ignored unless the case asks")
+}
+
+test "a failing later case is named, and later cases are not run" {
+	var w = world()
+	w.b.simScript("greet.dksh", fn(req) { return {stdout: req.args[0] == "bad" ? "no\n" : "yes\n"} })
+	var r = run(w, runCheck([{args: ["a"], stdout: "yes\n", status: 0}, {args: ["bad"], stdout: "yes\n", status: 0}, {args: ["c"], stdout: "yes\n", status: 0}]))
+	assert(r.status == "fail" && text.contains(r.detail, "case 2 of 3"), json.stringify(r))
+	assert(len(w.b.judged) == 2)
+}
+
+test "timeouts, too much output and binary output are failed answers, not errors" {
+	var w = world()
+	var cases = [[{timedOut: true, code: null}, "did not finish within 5 seconds"], [{tooMuch: true}, "far too much output"], [{notText: true}, "not plain text"]]
+	for (c in cases) {
+		w.b.simScript("greet.dksh", fn(req) { return c[0] })
+		var r = run(w, runCheck([{stdout: "", status: 0}]))
+		assert(r.status == "fail" && text.contains(r.detail, c[1]), json.stringify(r))
+	}
+	w.b.simScript("greet.dksh", fn(req) { return {timedOut: true, code: null} })
+	var r2 = run(w, runCheck([{stdout: "", status: 0, timeout_seconds: 20}]))
+	assert(text.contains(r2.detail, "within 20 seconds"), r2.detail)
+}
+
+test "learner output is made safe before it is shown: escape sequences, bidi marks, long text" {
+	var w = world()
+	w.b.simScript("greet.dksh", fn(req) { return {stdout: "\x1b[2J\x1b]0;pwned\x07evil \u{202e}txt\u{9b}31m\n" + text.repeat("z", 500)} })
+	var r = run(w, runCheck([{stdout: "fine\n", status: 0}]))
+	assert(r.status == "fail", json.stringify(r))
+	for (bad in ["\x1b", "\x07", "\u{202e}", "\u{9b}"]) { assert(!text.contains(r.detail, bad), "unsafe character shown") }
+	assert(len(r.detail) < 400, "output was not cut: ${len(r.detail)}")
+	assert(validator.safeText("a\nb\tc") == "a\\nb\\tc")
+}
+
+test "the path must be a regular file; a missing file, folder, link or special file fails without running anything" {
+	var w = world()
+	w.b.simScript("greet.dksh", fn(req) { return {} })
+	w.b.simSymlink(w.lab, "lnk.dksh", "/etc/passwd")
+	w.b.simSpecial(w.lab, "pipe.dksh")
+	for (p in ["nothing.dksh", "dir", "lnk.dksh", "pipe.dksh"]) {
+		var r = run(w, {type: "script_run", path: p, shell: "dksh", cases: [{stdout: "", status: 0}]})
+		assert(r.status == "fail", "${p}: ${json.stringify(r)}")
+		r = run(w, {type: "script_syntax", path: p, shell: "dksh"})
+		assert(r.status == "fail", "${p}: ${json.stringify(r)}")
+	}
+	assert(len(w.b.judged) == 0, "nothing may be judged")
+}
+
+test "script_syntax passes on status 0 and fails with a safe, short message" {
+	var w = world()
+	w.b.simScript("greet.dksh", fn(req) { return {code: 0} })
+	assert(run(w, {type: "script_syntax", path: "greet.dksh", shell: "dksh"}).status == "pass")
+	assert(w.b.judged[0].mode == "syntax")
+	w.b.simScript("greet.dksh", fn(req) { return {code: 2, stderr: "error: unexpected \x1b[31m end\n"} })
+	var r = run(w, {type: "script_syntax", path: "greet.dksh", shell: "dksh"})
+	assert(r.status == "fail" && text.contains(r.detail, "syntax error: error: unexpected"), json.stringify(r))
+	assert(!text.contains(r.detail, "\x1b"))
+	w.b.simScript("greet.dksh", fn(req) { return {timedOut: true, code: null} })
+	assert(run(w, {type: "script_syntax", path: "greet.dksh", shell: "dksh"}).status == "fail")
+}
+
+test "an infrastructure problem is an error, never a pass or a fail" {
+	var w = world()
+	w.b.simScript("greet.dksh", fn(req) { return {} })
+	w.b.breakNext("judge")
+	var r = run(w, runCheck([{stdout: "", status: 0}]))
+	assert(r.status == "error", json.stringify(r))
+	w.b.breakNext("inspect")
+	r = run(w, runCheck([{stdout: "", status: 0}]))
+	assert(r.status == "error", json.stringify(r))
+	var u = backend.UnavailableBackend()
+	var ur = validator.checkObjective(u, "x", {id: "o", description: "d", check: runCheck([{stdout: "", status: 0}])})
+	assert(ur.status == "error", json.stringify(ur))
+}
+
+test "a manifest of mixed old and new checks validates as a whole; any error blocks completion" {
+	var w = world()
+	w.b.simScript("greet.dksh", fn(req) { return {stdout: "ok\n"} })
+	var m = {objectives: [
+		{id: "a", description: "a", check: {type: "file_exists", path: "greet.dksh"}},
+		{id: "b", description: "b", check: runCheck([{stdout: "ok\n", status: 0}])},
+	]}
+	var v = validator.validate(m, w.b, w.lab)
+	assert(v.status == "pass" && v.passed == ["a", "b"], json.stringify(v))
+	w.b.breakNext("judge")
+	assert(validator.validate(m, w.b, w.lab).status == "error")
+}

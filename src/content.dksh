@@ -22,10 +22,28 @@ const CHECKS = {
 	dir_mode:       ["type", "path", "mode"],
 	file_absent:    ["type", "path"],
 	symlink_target: ["type", "path", "target"],
+	# schema_version 3 only (docs/SCRIPT-VALIDATION-PROPOSAL.md)
+	script_syntax:  ["type", "path", "shell"],
+	script_run:     ["type", "path", "shell", "cases"],
 }
 const V2_CHECKS = ["dir_exists", "dir_mode", "file_absent", "symlink_target"]
+const V3_CHECKS = ["script_syntax", "script_run"]
+const MAX_CASES = 8
+const MAX_CASE_ARGS = 8
+const MAX_CASE_ARG_LEN = 256
+const MAX_CASE_TEXT = 4096
+const MAX_CASE_SECONDS = 30
+const CASE_KEYS = ["args", "stdin", "stdout", "status", "timeout_seconds", "stderr_empty"]
 
 fn keysOf(m) { return list.keys(m) }
+
+# The lesson's shells list, or null when it is missing or malformed (reported elsewhere).
+fn shellsOf(m) {
+	var l = m["lesson"] orelse null
+	if (type(l) != "map") { return null }
+	var sh = l["shells"] orelse null
+	return type(sh) == "array" ? sh : null
+}
 
 # Reject keys outside `allowed` and report missing `required` ones.
 fn checkKeys(m, allowed, required, where, errs) {
@@ -71,7 +89,29 @@ fn checkTable(m, key, errs) {
 	return v != null
 }
 
-fn checkObjective(o, i, ids, errs, version) {
+# One case of a script_run check: data only, exact text, bounded.
+fn checkCase(k, where, errs) {
+	if (type(k) != "map") { list.push(errs, "${where}: must be a table") ; return }
+	checkKeys(k, CASE_KEYS, ["stdout", "status"], where, errs)
+	var a = k["args"] orelse []
+	if (type(a) != "array" || len(a) > MAX_CASE_ARGS) { list.push(errs, "${where}.args: must be a list of at most ${MAX_CASE_ARGS} strings") }
+	else {
+		for (x in a) {
+			if (type(x) != "string" || len(x) > MAX_CASE_ARG_LEN || text.contains(x, "\0")) { list.push(errs, "${where}.args: each argument must be a string of at most ${MAX_CASE_ARG_LEN} bytes") }
+		}
+	}
+	for (f in ["stdin", "stdout"]) {
+		var v = k[f] orelse ""
+		if (type(v) != "string" || len(v) > MAX_CASE_TEXT || text.contains(v, "\0")) { list.push(errs, "${where}.${f}: must be text of at most ${MAX_CASE_TEXT} bytes") }
+	}
+	var st = k["status"] orelse 0
+	if (type(st) != "int" || st < 0 || st > 255) { list.push(errs, "${where}.status: must be an integer from 0 to 255") }
+	var t = k["timeout_seconds"] orelse 5
+	if (type(t) != "int" || t < 1 || t > MAX_CASE_SECONDS) { list.push(errs, "${where}.timeout_seconds: must be an integer from 1 to ${MAX_CASE_SECONDS}") }
+	if (list.contains(keysOf(k), "stderr_empty") && type(k.stderr_empty) != "bool") { list.push(errs, "${where}.stderr_empty: must be true or false") }
+}
+
+fn checkObjective(o, i, ids, errs, version, shells) {
 	var where = "objectives[${i}]"
 	if (type(o) != "map") { list.push(errs, "${where}: must be a table") ; return }
 	checkKeys(o, ["id", "description", "check"], ["id", "description", "check"], where, errs)
@@ -93,7 +133,27 @@ fn checkObjective(o, i, ids, errs, version) {
 		list.push(errs, "${where}.check.type: `${ty}` needs schema_version = 2")
 		return
 	}
-	checkKeys(c, CHECKS[ty], CHECKS[ty], "${where}.check", errs)
+	if (list.contains(V3_CHECKS, ty) && version < 3) {
+		list.push(errs, "${where}.check.type: `${ty}` needs schema_version = 3")
+		return
+	}
+	checkKeys(c, CHECKS[ty], ty == "script_run" ? CHECKS[ty] : CHECKS[ty], "${where}.check", errs)
+	if (list.contains(V3_CHECKS, ty)) {
+		# Bash and DKSH are different languages: a scripting lesson teaches exactly one.
+		var sh = c["shell"] orelse null
+		if (list.contains(keysOf(c), "shell")) {
+			if (type(sh) != "string" || !list.contains(SHELLS, sh)) { list.push(errs, "${where}.check.shell: must be bash or dksh") }
+			else if (shells != [sh]) { list.push(errs, "${where}.check.shell: the lesson's shells must be exactly [\"${sh}\"] (one language per scripting lesson)") }
+		}
+		if (ty == "script_run" && list.contains(keysOf(c), "cases")) {
+			var cs = c.cases
+			if (type(cs) != "array" || len(cs) == 0 || len(cs) > MAX_CASES) { list.push(errs, "${where}.check.cases: must be 1 to ${MAX_CASES} tables") }
+			else {
+				var n = 0
+				for (k in cs) { checkCase(k, "${where}.check.cases[${n}]", errs) ; n += 1 }
+			}
+		}
+	}
 	if (list.contains(keysOf(c), "path")) { checkPath(c.path, "${where}.check.path", errs) }
 	if ((ty == "file_mode" || ty == "dir_mode") && list.contains(keysOf(c), "mode")) {
 		if (type(c.mode) != "string" || !MODE.test(c.mode)) {
@@ -164,8 +224,8 @@ pub fn validateManifest(m) {
 	if (type(m) != "map") { return ["manifest: must be a table"] }
 	checkKeys(m, ["schema_version", "lesson", "environment", "fixtures", "directories", "objectives"],
 		["schema_version", "lesson", "environment", "objectives"], "manifest", errs)
-	if (list.contains(keysOf(m), "schema_version") && (type(m.schema_version) != "int" || (m.schema_version != 1 && m.schema_version != 2))) {
-		list.push(errs, "schema_version: unsupported, must be 1 or 2")
+	if (list.contains(keysOf(m), "schema_version") && (type(m.schema_version) != "int" || (m.schema_version < 1 || m.schema_version > 3))) {
+		list.push(errs, "schema_version: unsupported, must be 1, 2 or 3")
 		return errs
 	}
 	var version = m["schema_version"] orelse 1
@@ -249,7 +309,7 @@ pub fn validateManifest(m) {
 			if (len(ob) > MAX_OBJECTIVES) { list.push(errs, "objectives: more than ${MAX_OBJECTIVES} entries") }
 			var ids = []
 			var i = 0
-			for (o in ob) { checkObjective(o, i, ids, errs, version) ; i += 1 }
+			for (o in ob) { checkObjective(o, i, ids, errs, version, shellsOf(m)) ; i += 1 }
 		}
 	}
 	return errs

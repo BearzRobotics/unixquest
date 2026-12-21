@@ -1,0 +1,199 @@
+# Tests for BwrapBackend.judge: running a learner's script in a fresh sandbox.
+# Real bubblewrap, skipped with a message if it is missing. Hostile scripts are
+# written into the workspace from the host side, standing in for a learner.
+import "../src/bwrap" as bw
+
+fn runIf(f) {
+	if (sys.which("bwrap") == null) { print("skipped: bwrap is not installed\n") } else { f() }
+}
+
+# Script text: `~` stands for a newline (single quotes keep backslashes literal).
+fn S(s) { return text.replace(s, "~", "\n") }
+
+fn world(files, h = null) {
+	var top = file.tempDir()
+	var outside = path.join(top, "outside")
+	file.mkdir(outside)
+	file.write(path.join(outside, "canary.txt"), "precious")
+	var b = bw.BwrapBackend(h, path.join(top, "state", "labs"))
+	b.probeDone = true
+	var lab = b.create({network: false, root: false}).lab
+	var fixes = []
+	for (k in list.keys(files)) { list.push(fixes, {path: k, mode: "0644", content: S(files[k])}) }
+	assert(b.setup(lab, fixes).status == "ok")
+	return {b: b, lab: lab, top: top, outside: outside, work: path.join(top, "state", "labs", lab, "work")}
+}
+
+fn run(w, shell, p, args = [], stdin = "", secs = 5) {
+	return w.b.judge(w.lab, {mode: "run", shell: shell, path: p, args: args, stdin: stdin, timeout_seconds: secs})
+}
+
+fn intact(w) { return file.read(path.join(w.outside, "canary.txt")) == "precious" }
+
+test "a dksh script's output, arguments, standard input and exit status are reported" {
+	runIf(fn() {
+		var w = world({"greet.dksh": 'var name = args[0]~print("Hello, ${name}!\n")~print(input())~printErr("warn\n")~exit(3)~'})
+		var r = run(w, "dksh", "greet.dksh", ["Ada"], "line in\n")
+		assert(r.status == "ok", json.stringify(r))
+		assert(r.data.code == 3, json.stringify(r.data))
+		assert(r.data.stdout == "Hello, Ada!\nline in", json.stringify(r.data))
+		assert(r.data.stderr == "warn\n" && !r.data.timedOut && !r.data.tooMuch, json.stringify(r.data))
+		assert(intact(w))
+	})
+}
+
+test "a bash script is run by the sandbox's bash, with its arguments" {
+	runIf(fn() {
+		var w = world({"hi.sh": 'echo "Hello, $1!"~read x~echo "got $x"~'})
+		var r = run(w, "bash", "hi.sh", ["Bo"], "there\n")
+		assert(r.status == "ok" && r.data.code == 0 && r.data.stdout == "Hello, Bo!\ngot there\n", json.stringify(r))
+	})
+}
+
+test "syntax mode runs nothing: it reports a syntax error and does not execute a good script" {
+	runIf(fn() {
+		var w = world({"ok.sh": 'echo ran > /work/proof~', "bad.sh": 'if [~', "bad.dksh": 'if (~', "ok.dksh": 'print("x")~'})
+		for (c in [["bash", "ok.sh", true], ["bash", "bad.sh", false], ["dksh", "ok.dksh", true], ["dksh", "bad.dksh", false]]) {
+			var r = w.b.judge(w.lab, {mode: "syntax", shell: c[0], path: c[1]})
+			assert(r.status == "ok" && (r.data.code == 0) == c[2], "${c[1]}: ${json.stringify(r)}")
+			assert(r.data.stdout == "")
+		}
+		assert(path.type(path.join(w.work, "proof")) == null)
+	})
+}
+
+test "the script runs on a copy: what it writes never reaches the learner's workspace, and every call starts fresh" {
+	runIf(fn() {
+		var w = world({"w.sh": 'if [ -e made ]; then echo again; else echo first; fi~: > made~rm -f data.txt~', "data.txt": "keep"})
+		assert(run(w, "bash", "w.sh").data.stdout == "first\n")
+		assert(run(w, "bash", "w.sh").data.stdout == "first\n", "second case must not see the first's file")
+		assert(path.type(path.join(w.work, "made")) == null)
+		assert(file.read(path.join(w.work, "data.txt")) == "keep")
+	})
+}
+
+test "an infinite loop is stopped at the time limit and reported as a timeout" {
+	runIf(fn() {
+		var w = world({"loop.sh": 'while true; do :; done~'})
+		var t0 = time.now()
+		var r = run(w, "bash", "loop.sh", [], "", 1)
+		assert(r.status == "ok" && r.data.timedOut && r.data.code == null, json.stringify(r))
+		assert(time.now() - t0 < 8000, "took too long")
+	})
+}
+
+test "huge output is cut off and flagged, not returned" {
+	runIf(fn() {
+		var w = world({"big.sh": 'yes aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa~'})
+		var r = run(w, "bash", "big.sh", [], "", 3)
+		assert(r.status == "ok" && r.data.tooMuch && r.data.stdout == "", json.stringify(r.data.tooMuch))
+	})
+}
+
+test "output that is not text is flagged" {
+	runIf(fn() {
+		var w = world({"bin.sh": 'printf "\377\376"~'})
+		var r = run(w, "bash", "bin.sh")
+		assert(r.status == "ok" && r.data.notText, json.stringify(r.data))
+	})
+}
+
+test "a script cannot see host files, the network, the controller's state or other labs" {
+	runIf(fn() {
+		var w = world({"peek.sh": 'cat "$1" 2>&1; echo "rc=$?"; ls /home /etc /var 2>&1 | head -3; (exec 3<>/dev/tcp/127.0.0.1/22) 2>&1; echo "net=$?"; ls /orig | head -3~'})
+		var canary = path.join(w.outside, "canary.txt")
+		var r = run(w, "bash", "peek.sh", [canary])
+		assert(r.status == "ok", json.stringify(r))
+		assert(!text.contains(r.data.stdout, "precious"), r.data.stdout)
+		assert(text.contains(r.data.stdout, "rc=1"), r.data.stdout)
+		assert(!text.contains(r.data.stdout, "net=0"), r.data.stdout)
+		assert(intact(w))
+	})
+}
+
+test "a fork bomb and a background process do not outlive the check" {
+	runIf(fn() {
+		var w = world({"bomb.sh": 'f() { f | f & }; f~sleep 1~', "bg.sh": 'sleep 300 &~echo started~'})
+		var before = capture(sh -c 'ps -u "$(id -u)" -o pid= | wc -l').out
+		var r = run(w, "bash", "bg.sh")
+		assert(r.status == "ok" && r.data.stdout == "started\n", json.stringify(r))
+		var b = run(w, "bash", "bomb.sh", [], "", 3)
+		assert(b.status == "ok", json.stringify(b))
+		sleep 0.3
+		var left = capture(sh -c 'pgrep -u "$(id -u)" -f "^sleep 300$" | wc -l').out
+		assert(text.trim(left) == "0", "leftover sleep processes: ${left}")
+		var after = capture(sh -c 'ps -u "$(id -u)" -o pid= | wc -l').out
+		assert(int(text.trim(after)) < int(text.trim(before)) + 20, "processes grew: ${before} -> ${after}")
+	})
+}
+
+test "a script that writes huge files is stopped by the file size limit" {
+	runIf(fn() {
+		var w = world({"fill.sh": 'head -c 50000000 /dev/zero > big; echo "rc=$?"~'})
+		var r = run(w, "bash", "fill.sh", [], "", 5)
+		assert(r.status == "ok" && !text.contains(r.data.stdout, "rc=0"), json.stringify(r))
+	})
+}
+
+test "terminal escape sequences come back as plain text for the caller to escape" {
+	runIf(fn() {
+		var w = world({"esc.sh": 'printf "\033[31mred\033]0;title\007\n"~'})
+		var r = run(w, "bash", "esc.sh")
+		assert(r.status == "ok" && text.contains(r.data.stdout, "\x1b["), json.stringify(r.data))
+	})
+}
+
+test "bad requests are refused before anything runs" {
+	runIf(fn() {
+		var w = world({"a.sh": 'echo a~'})
+		var bad = [
+			{mode: "run", shell: "zsh", path: "a.sh"},
+			{mode: "exec", shell: "bash", path: "a.sh"},
+			{mode: "run", shell: "bash", path: "../a.sh"},
+			{mode: "run", shell: "bash", path: "/etc/passwd"},
+			{mode: "run", shell: "bash", path: "a.sh", args: ["1", "2", "3", "4", "5", "6", "7", "8", "9"]},
+			{mode: "run", shell: "bash", path: "a.sh", args: [1]},
+			{mode: "run", shell: "bash", path: "a.sh", stdin: text.repeat("x", 4097)},
+			{mode: "run", shell: "bash", path: "a.sh", timeout_seconds: 0},
+			{mode: "run", shell: "bash", path: "a.sh", timeout_seconds: 31},
+			{mode: "run", shell: "bash", path: "a.sh", timeout_seconds: "5"},
+		]
+		for (q in bad) {
+			var r = w.b.judge(w.lab, q)
+			assert(r.status == "invalid", "${json.stringify(q)} -> ${json.stringify(r)}")
+		}
+		assert(w.b.judge("nolab", {mode: "run", shell: "bash", path: "a.sh"}).status == "invalid")
+		assert(w.b.judge(w.lab, null).status == "invalid")
+	})
+}
+
+test "a lab that is not set up, or a broken sandbox, never falls back to the host" {
+	runIf(fn() {
+		var w = world({"a.sh": 'echo a~'})
+		w.b.probeError = "simulated"
+		assert(w.b.judge(w.lab, {mode: "run", shell: "bash", path: "a.sh"}).status == "unavailable")
+	})
+}
+
+test "the original workspace is read-only to the script, even by path" {
+	runIf(fn() {
+		var w = world({"w.sh": 'echo hacked > /orig/data.txt; echo "rc1=$?"~rm -f /orig/data.txt; echo "rc2=$?"~: > /orig/new; echo "rc3=$?"~', "data.txt": "keep"})
+		var r = run(w, "bash", "w.sh")
+		assert(r.status == "ok" && text.contains(r.data.stdout, "rc1=1") && text.contains(r.data.stdout, "rc2=1") && text.contains(r.data.stdout, "rc3=1"), json.stringify(r.data))
+		assert(file.read(path.join(w.work, "data.txt")) == "keep")
+		assert(path.type(path.join(w.work, "new")) == null)
+	})
+}
+
+test "runaway output is held to the file size limit on the host disk, not just flagged afterwards" {
+	runIf(fn() {
+		var scratch = file.tempDir()
+		var h = bw.realHost()
+		h["scratchDir"] = fn() { return scratch }
+		var w = world({"flood.sh": 'yes aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa~'}, h)
+		var r = run(w, "bash", "flood.sh", [], "", 4)
+		assert(r.status == "ok" && r.data.tooMuch, json.stringify(r.data.tooMuch))
+		var size = path.stat(path.join(scratch, "stdout")).size
+		assert(size <= 1048576, "the host file grew to ${size} bytes")
+	})
+}

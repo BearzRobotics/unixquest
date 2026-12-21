@@ -38,6 +38,7 @@ pub class UnavailableBackend {
 	fn setup(lab, fixtures) { return fail("unavailable", self.reason()) }
 	fn interactive(lab, shell) { return fail("unavailable", self.reason()) }
 	fn inspect(lab, request) { return fail("unavailable", self.reason()) }
+	fn judge(lab, request) { return fail("unavailable", self.reason()) }
 	fn reset(lab) { return fail("unavailable", self.reason()) }
 	fn close(lab) { return ok(null, {closed: false}) }
 	fn recover_orphans() { return ok(null, {recovered: []}) }
@@ -51,6 +52,8 @@ pub class FakeBackend {
 	var calls = []
 	var failOn = {}
 	var nextEnded = "exit"
+	var scripts = {}
+	var judged = []
 
 	fn note(op) { list.push(self.calls, op) }
 
@@ -149,6 +152,23 @@ pub class FakeBackend {
 		return fail("invalid", "unknown inspect operation")
 	}
 
+	# request: {mode: "run"|"syntax", shell, path, args, stdin, timeout_seconds}.
+	# The fake runs nothing: a test registers what the "script" would do with
+	# simScript, and the request is recorded in judged.
+	fn judge(lab, request) {
+		self.note("judge")
+		if (!self.known(lab)) { return fail("invalid", "unknown lab") }
+		if (self.broken("judge")) { return fail("error", "fake backend: judge failed") }
+		if (type(request) != "map" || !content.safeRelPath(request["path"] orelse null)) { return fail("invalid", "unsafe path") }
+		list.push(self.judged, request)
+		var behave = self.scripts[request.path] orelse null
+		if (behave == null) { return ok(lab, {code: 127, stdout: "", stderr: "not found\n", timedOut: false, tooMuch: false, notText: false}) }
+		var out = behave(request)
+		var data = {code: 0, stdout: "", stderr: "", timedOut: false, tooMuch: false, notText: false}
+		for (k in list.keys(out)) { data[k] = out[k] }
+		return ok(lab, data)
+	}
+
 	fn reset(lab) {
 		self.note("reset")
 		if (!self.known(lab)) { return fail("invalid", "unknown lab") }
@@ -187,5 +207,8 @@ pub class FakeBackend {
 	fn simSymlink(lab, p, target = "elsewhere") { self.labs[lab].files[p] = {kind: "link", perms: "0777", target: target} }
 	fn simMkdir(lab, p, perms = "0755") { self.labs[lab].files[p] = {kind: "dir", perms: perms} }
 	fn simSpecial(lab, p) { self.labs[lab].files[p] = {kind: "other", perms: "0644"} }
+	# What the script at path does: fn(request) -> a map overriding the default
+	# {code: 0, stdout: "", stderr: "", timedOut: false, tooMuch: false, notText: false}.
+	fn simScript(p, behave) { self.scripts[p] = behave }
 	fn simCrash(lab) { self.labs[lab].creator = 2147483000 }
 }

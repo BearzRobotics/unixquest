@@ -1,4 +1,4 @@
-# Lesson pack format, schema versions 1 and 2
+# Lesson pack format, schema versions 1, 2 and 3
 
 A lesson is a directory with lesson.toml, lesson.md, hints.md, solution.md and
 optional fixtures/. Treat Markdown as untrusted display content; no executable
@@ -16,7 +16,7 @@ empty components, dot or dot-dot segments, links or special files.
 
 | Section / field | Type and semantics |
 | --- | --- |
-| schema_version | integer, 1 or 2. Version 2 is needed for the four checks and the `directories` table marked "(v2)" below; a version 1 manifest that uses them is rejected. A reader accepts both |
+| schema_version | integer, 1, 2 or 3. Version 2 is needed for the four checks and the `directories` table marked "(v2)" below, version 3 for the script checks marked "3". A manifest that uses a feature of a newer version is rejected. A reader accepts all three |
 | lesson.id, title, category | nonempty strings; unique stable lesson ID |
 | lesson.revision | positive integer; increment for substantive exercise changes |
 | lesson.difficulty | integer 1–5 |
@@ -50,10 +50,43 @@ Each objective contains unique id (slug), description (text), and check
 | file_absent | 2 | path | nothing at all exists at path; a file, folder, link (even a dangling one) or special file means fail. If the inspection fails the result is `error`, never `pass` |
 | symlink_target | 2 | path, target | path is a symbolic link whose stored text equals target. `target` must be a safe relative path (no leading `/`, no `.` or `..` part, at most 255 characters). The link is never followed or opened, and its text is never shown to the learner |
 
+| script_syntax | 3 | path, shell | a regular file that `bash -n` or `dksh -n` accepts, run in a throwaway sandbox. Nothing is executed |
+| script_run | 3 | path, shell, cases | the learner's script is run once per case in a fresh sandbox and every case matches (see below) |
+
 Unknown checks are rejected. Paths are workspace-relative. No raw commands,
 regex engines, shell evaluation, host selectors or dynamic expressions.
 `file_absent` is easy to pass by doing nothing, so a lesson pairs it with a
 positive check on the new location (a move is "present there" and "absent here").
+
+### Script checks (v3)
+
+Design and security rules: docs/SCRIPT-VALIDATION-PROPOSAL.md (approved).
+
+```toml
+schema_version = 3
+[lesson]
+shells = ["dksh"]          # exactly one language per scripting lesson
+
+[[objectives]]
+id = "greets"
+description = "greet.dksh greets the name it is given."
+check = { type = "script_run", path = "greet.dksh", shell = "dksh", cases = [
+  { args = ["Ada"], stdin = "", stdout = "Hello, Ada!\n", status = 0, timeout_seconds = 5 },
+  { args = [], stdout = "usage: greet NAME\n", status = 2, stderr_empty = true },
+] }
+```
+
+`shell` must be `bash` or `dksh` and the lesson's `shells` must be exactly that one
+shell: Bash and DKSH are different languages with separate lessons. A script check
+is data only: there is no author code, regular expression or "contains" match.
+Cases (1 to 8): `args` (at most 8 strings of at most 256 bytes), `stdin` and
+`stdout` (at most 4096 bytes), `status` (0 to 255, required), `stdout` (required),
+`timeout_seconds` (1 to 30, default 5; set it to what the task needs) and
+`stderr_empty`. Output is compared byte for byte. A timeout, more than 64 KiB of
+output, or output that is not UTF-8 text is a failed answer, not an error. Only a
+sandbox that cannot run the script is an `error`. What the script printed is shown
+to the learner with control characters removed. The expected text is never shown.
+Not implemented yet: comparing files the script wrote (`files` in a case).
 
 ### Starting folders (v2)
 

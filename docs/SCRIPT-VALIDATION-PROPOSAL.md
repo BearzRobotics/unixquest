@@ -91,8 +91,8 @@ anything except the learner's named file under the chosen shell.
    rest of the UI. It is never interpreted by the host.
 7. **Which `shell` runs it** is the interpreter inside the sandbox, not the host's
    login shell (the FenrirOS Ctrl-C problem was exactly this confusion).
-8. **Determinism.** Fixed `PATH`, `LANG=C`, fixed umask 022, no `TERM`, and
-   `/dev/null` for any input the case does not give.
+8. **Determinism.** Fixed `PATH`, `LANG=C`, fixed umask 022, `TERM=dumb`, and
+   empty standard input for any case that gives none.
 
 ## What is tested before it ships
 
@@ -143,5 +143,7 @@ All with throwaway directories and harmless canaries.
    (separate lesson ids, `shells = ["dksh"]` or `["bash"]`), never one lesson
    that tries to teach both. The `shell` field of a check must match the lesson.
 
-Work order: backend `judge` operation and limits, the two checks, hostile-script
+Implementation status (2026-12-21): the backend `judge` operation, schema 3
+(`script_syntax`, `script_run`), the validator and their tests exist; the `files`
+list of a case is not implemented; no scripting lesson exists yet. Work order was: backend `judge` operation and limits, the two checks, hostile-script
 tests, then the first scripting lessons (DKSH track first).

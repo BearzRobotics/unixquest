@@ -33,15 +33,17 @@ test "unknown top-level, section and check fields are rejected" {
 }
 
 test "wrong schema version" {
-	for (bad in [0, 3, -1, "1", "2", 2.0, true, null]) {
+	for (bad in [0, 4, -1, "1", "2", "3", 2.0, true, null]) {
 		var m = good()
 		m.schema_version = bad
 		assert(hasError(content.validateManifest(m), "schema_version"), "${json.stringify(bad)} should be refused")
 	}
-	# Both 1 and 2 are read; v1 content is valid under v2.
-	var ok2 = good()
-	ok2.schema_version = 2
-	testing.eq(content.validateManifest(ok2), [])
+	# 1, 2 and 3 are read; v1 content is valid under v2 and v3.
+	for (v in [2, 3]) {
+		var okv = good()
+		okv.schema_version = v
+		testing.eq(content.validateManifest(okv), [])
+	}
 }
 
 test "bad ids" {
@@ -382,4 +384,76 @@ test "directories: a folder cannot be a fixture file or sit under one; too many 
 	var many = []
 	for (i in 0..65) { list.push(many, {path: "d${i}", mode: "0755"}) }
 	assert(hasError(content.validateManifest(withDirs(v2(), many)), "more than 64"))
+}
+
+# ---- schema 3: script checks ---------------------------------------------------
+
+fn v3(shell = "dksh") {
+	var m = good()
+	m.schema_version = 3
+	m.lesson.shells = [shell]
+	return m
+}
+
+fn runCheck(cases, shell = "dksh") { return {type: "script_run", path: "greet.dksh", shell: shell, cases: cases} }
+fn okCase() { return {args: ["Ada"], stdin: "", stdout: "Hello, Ada!\n", status: 0} }
+
+test "v3 script checks are valid in v3 and refused in v1 and v2" {
+	var checks = [{type: "script_syntax", path: "a.dksh", shell: "dksh"}, runCheck([okCase()])]
+	for (c in checks) {
+		testing.eq(content.validateManifest(withCheck(v3(), c)), [])
+		for (old in [1, 2]) {
+			var m = withCheck(v3(), c)
+			m.schema_version = old
+			assert(hasError(content.validateManifest(m), "needs schema_version = 3"), "${c.type} v${old}")
+		}
+	}
+	# v2 features remain valid under v3
+	testing.eq(content.validateManifest(withCheck(v3(), {type: "file_absent", path: "x"})), [])
+}
+
+test "script checks: one language per lesson, and the shell must be known" {
+	var e = content.validateManifest(withCheck(v3(), runCheck([okCase()], "bash")))
+	assert(hasError(e, "exactly [\"bash\"]"), "${e}")
+	var both = withCheck(v3(), runCheck([okCase()]))
+	both.lesson.shells = ["bash", "dksh"]
+	assert(hasError(content.validateManifest(both), "exactly"), "both shells")
+	assert(hasError(content.validateManifest(withCheck(v3(), runCheck([okCase()], "zsh"))), "must be bash or dksh"))
+	testing.eq(content.validateManifest(withCheck(v3("bash"), runCheck([okCase()], "bash"))), [])
+}
+
+test "script_run cases are bounded data" {
+	var many = []
+	for (i in 0..9) { list.push(many, okCase()) }
+	var tooLong = text.repeat("x", 4097)
+	var bad = [
+		[runCheck([]), "1 to 8 tables"],
+		[runCheck(many), "1 to 8 tables"],
+		[runCheck(["x"]), "must be a table"],
+		[runCheck([{stdout: "a"}]), "missing field `status`"],
+		[runCheck([{status: 0}]), "missing field `stdout`"],
+		[runCheck([{stdout: "", status: 0, regex: "."}]), "unknown field `regex`"],
+		[runCheck([{stdout: "", status: 256}]), "0 to 255"],
+		[runCheck([{stdout: "", status: -1}]), "0 to 255"],
+		[runCheck([{stdout: "", status: "0"}]), "0 to 255"],
+		[runCheck([{stdout: tooLong, status: 0}]), "stdout: must be text"],
+		[runCheck([{stdout: "", status: 0, stdin: tooLong}]), "stdin: must be text"],
+		[runCheck([{stdout: "", status: 0, args: ["1", "2", "3", "4", "5", "6", "7", "8", "9"]}]), "at most 8"],
+		[runCheck([{stdout: "", status: 0, args: [1]}]), "each argument"],
+		[runCheck([{stdout: "", status: 0, args: [text.repeat("a", 257)]}]), "each argument"],
+		[runCheck([{stdout: "", status: 0, timeout_seconds: 0}]), "1 to 30"],
+		[runCheck([{stdout: "", status: 0, timeout_seconds: 31}]), "1 to 30"],
+		[runCheck([{stdout: "", status: 0, timeout_seconds: "5"}]), "1 to 30"],
+		[runCheck([{stdout: "", status: 0, stderr_empty: "yes"}]), "true or false"],
+		[{type: "script_run", path: "a.dksh", shell: "dksh"}, "missing field `cases`"],
+		[{type: "script_run", path: "../a.dksh", shell: "dksh", cases: [okCase()]}, "unsafe or invalid path"],
+		[{type: "script_syntax", path: "a.dksh"}, "missing field `shell`"],
+		[{type: "script_syntax", path: "a.dksh", shell: "dksh", cases: []}, "unknown field `cases`"],
+	]
+	for (b in bad) {
+		var e = content.validateManifest(withCheck(v3(), b[0]))
+		assert(hasError(e, b[1]), "${json.stringify(b[0])}: wanted `${b[1]}`, got ${e}")
+	}
+	var edge = runCheck([{args: ["1", "2", "3", "4", "5", "6", "7", "8"], stdin: text.repeat("x", 4096), stdout: text.repeat("y", 4096), status: 255, timeout_seconds: 30, stderr_empty: true}])
+	testing.eq(content.validateManifest(withCheck(v3(), edge)), [])
 }
