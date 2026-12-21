@@ -1,8 +1,7 @@
 # Script validation (milestone 0.4.0): proposal
 
-Status: **proposed, not implemented, not approved.** Nothing in `src/` does this
-today. No code will be written until the maintainer decides the questions at the
-end. Lesson schema 1 and 2 stay valid and unchanged.
+Status: **approved 2026-12-21 (decisions at the end); implementation in progress.**
+Schema 1 and 2 stay valid and unchanged. Check the CHANGELOG for what exists.
 
 ## Why
 
@@ -52,7 +51,7 @@ rejected, exactly as v2 features are rejected in v1.
 
 ```toml
 check = { type = "script_run", path = "greet.sh", shell = "bash", cases = [
-  { args = ["Ada"],  stdin = "",        stdout = "Hello, Ada!\n", status = 0 },
+  { args = ["Ada"],  stdin = "",        stdout = "Hello, Ada!\n", status = 0, timeout_seconds = 5 },
   { args = [],       stdin = "",        stdout = "",              status = 2 },
 ] }
 ```
@@ -130,18 +129,19 @@ All with throwaway directories and harmless canaries.
 - Linux only, like the rest of the backend. Needs `bwrap`, which `unixquest doctor`
   already checks.
 
-## Decisions needed from the maintainer
+## Decisions (maintainer, 2026-12-21)
 
-1. **Approve the data-only model** (no author code, ever, in schema 3)? Executable
-   author validators would wait for the 0.9.0 trust design.
-2. **Limits**: 5 s wall time, 8 cases, 4 KiB per stdout/stdin, 64 KiB output cap.
-   Change any?
-3. **Exact match only**, or also allow a `sorted_lines = true` option to ignore
-   line order? (Proposed: exact only, add later if lessons need it.)
-4. **Timeouts count as a failed answer** (proposed) rather than an error.
-5. **Scope of the first lessons**: a first script (shebang, `chmod +x`, run), then
-   arguments, conditionals, loops, functions, each in both Bash and DKSH. Start with
-   Bash and DKSH variants as separate lessons where syntax differs?
+1. **Data-only model approved.** No author code in schema 3. Executable author
+   validators wait for the 0.9.0 trust design.
+2. **Limits approved for now:** 8 cases, 4 KiB stdin/stdout, 64 KiB output cap.
+3. **Exact match only.**
+4. **A timeout is a failed answer**, but the time allowed depends on the task: a
+   case may set `timeout_seconds` (integer 1 to 30; default 5). The hard cap of 30
+   keeps a check from hanging the menu.
+5. **Order and shape:** DKSH lessons come first, to promote the project's own
+   shell. Bash and DKSH are different languages, so each gets its own lessons
+   (separate lesson ids, `shells = ["dksh"]` or `["bash"]`), never one lesson
+   that tries to teach both. The `shell` field of a check must match the lesson.
 
-If approved, the work order is: backend `judge` operation and limits, the two checks,
-hostile-script tests, then the first scripting lessons.
+Work order: backend `judge` operation and limits, the two checks, hostile-script
+tests, then the first scripting lessons (DKSH track first).
