@@ -80,3 +80,16 @@ controls, readable labels, line-oriented output, no color-only feedback,
 and no mandatory animations or timers. Offer a way to export plain text for
 screen readers and offline review. Future audio may be optional; core lessons
 must work without audio or internet.
+
+## Notes for the Bash scripting track (not written yet)
+
+Error handling must teach Bash's strictness options, because Bash keeps going after
+a failing command by default while DKSH stops. Verified with Bash on this machine:
+
+- `set -e` stops the script at the first failing command. It does not fire for a
+  command guarded by `||`, `&&` or `if`.
+- `set -u` makes an unset variable an error.
+- `set -o pipefail` makes a pipeline fail if any step fails, not only the last.
+- Teach the exit status with `$?`; DKSH has no `$?` and uses `status()` instead,
+  so the two lessons must not borrow each other's wording.
+

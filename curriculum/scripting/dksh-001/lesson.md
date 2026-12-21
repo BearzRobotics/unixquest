@@ -147,7 +147,8 @@ including capital letters, punctuation and the final line break.
 
 ## Going further
 
-DKSH stops a script when a command in it fails, which Bash does not do by default.
+DKSH stops a script when a command in it fails. Bash keeps going unless a script
+asks it to stop with `set -e`; the Bash lessons cover that option.
 That is one reason Bash and DKSH have separate lessons: the same idea can be written
 differently. `dksh --help` lists the options. Nothing in this lesson needs the
 network.
