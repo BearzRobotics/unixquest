@@ -53,6 +53,14 @@ const SOLUTIONS = {
 		"find var -name incident.log; cp var/log/app/web/archive/2026/incident.log found-incident.log",
 		'cp "$(find var -name incident.log)" found-incident.log',
 	],
+	"grep-001": [
+		"grep -i urgent todo.txt > urgent.txt; grep -v done todo.txt > open.txt; grep -c done todo.txt > done-count.txt; grep -rl garlic notes | sort > garlic-files.txt",
+		"grep -i 'URGENT' todo.txt > urgent.txt; grep -v 'done' todo.txt > open.txt; grep -ci DONE todo.txt > done-count.txt; grep -l garlic notes/*.txt notes/*/*.txt | sort > garlic-files.txt",
+	],
+	"viewing-001": [
+		"head -n 3 inventory.txt > first3.txt; tail -n 2 inventory.txt > last2.txt; wc -l < inventory.txt > lines.txt; head -n 5 inventory.txt | tail -n 1 > fifth.txt",
+		"head -3 inventory.txt > first3.txt; tail -2 inventory.txt > last2.txt; cat inventory.txt | wc -l > lines.txt; tail -n 8 inventory.txt | head -n 1 > fifth.txt",
+	],
 	"files-001": [
 		"mkdir archive; mv inbox/report-draft.txt archive/report-final.txt; cp inbox/notes.txt archive/notes.txt; rm inbox/junk.tmp inbox/old.tmp; ls -1 inbox > inbox-list.txt",
 		"mkdir archive; cp inbox/report-draft.txt archive/report-final.txt; rm inbox/report-draft.txt; cp inbox/notes.txt archive/; rm inbox/*.tmp; ls -1 inbox > inbox-list.txt",
@@ -84,6 +92,17 @@ const WRONG = {
 	"globbing-001": ["ls > list.txt; echo fruit-* > expanded.txt", "ls 'fruit-*' > list.txt; echo 'fruit-*' > expanded.txt"],
 	"permissions-002": ["chmod 777 run.sh shared.txt private.key report.txt", "chmod +x run.sh"],
 	"find-001": ["cp var/log/app/db/incident.log.bak found-incident.log", "cp var/log/app/db/incidents.log found-incident.log"],
+	"grep-001": [
+		"grep urgent todo.txt > urgent.txt; grep -v done todo.txt > open.txt; grep -c done todo.txt > done-count.txt; grep -rl garlic notes | sort > garlic-files.txt",
+		"grep -i urgent todo.txt > urgent.txt; grep done todo.txt > open.txt; grep -c done todo.txt > done-count.txt; grep -rl garlic notes | sort > garlic-files.txt",
+		"grep -i urgent todo.txt > urgent.txt; grep -v done todo.txt > open.txt; grep done todo.txt > done-count.txt; grep -rl garlic notes | sort > garlic-files.txt",
+		"grep -i urgent todo.txt > urgent.txt; grep -v done todo.txt > open.txt; grep -c done todo.txt > done-count.txt; grep -r garlic notes | sort > garlic-files.txt",
+	],
+	"viewing-001": [
+		"head inventory.txt > first3.txt; tail inventory.txt > last2.txt; wc -l inventory.txt > lines.txt; head -n 5 inventory.txt > fifth.txt",
+		"head -n 3 inventory.txt > first3.txt; tail -n 2 inventory.txt > last2.txt; wc -l inventory.txt > lines.txt; head -n 5 inventory.txt | tail -n 1 > fifth.txt",
+		"head -n 3 inventory.txt > first3.txt; tail -n 2 inventory.txt > last2.txt; wc -l < inventory.txt > lines.txt",
+	],
 	"files-001": [
 		"mkdir archive; cp inbox/report-draft.txt archive/report-final.txt; cp inbox/notes.txt archive/notes.txt; rm inbox/*.tmp; ls -1 inbox > inbox-list.txt",
 		"mkdir archive; mv inbox/report-draft.txt archive/report-final.txt; mv inbox/notes.txt archive/notes.txt; rm inbox/*.tmp; ls -1 inbox > inbox-list.txt",

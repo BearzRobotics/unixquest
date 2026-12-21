@@ -38,3 +38,5 @@ redirection-001, find-001, then permissions-001 and -002.
 | Lesson | Title | Requires | Shells verified | Status |
 | --- | --- | --- | --- | --- |
 | textools-001 | Sort, unique and count | redirection-001 | bash, dksh | draft |
+| viewing-001 | Peek at long files | redirection-001 | bash, dksh | draft; head, tail, wc -l, picking one line |
+| grep-001 | Search inside files | viewing-001 | bash, dksh | draft; grep -i, -v, -c, -rl (checked with ugrep 7.8 as grep) |

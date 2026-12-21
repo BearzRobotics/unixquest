@@ -1,0 +1,43 @@
+schema_version = 1
+
+[lesson]
+id = "viewing-001"
+title = "Peek at long files"
+category = "text"
+revision = 1
+difficulty = 1
+xp = 100
+estimated_minutes = 15
+shells = ["bash", "dksh"]
+prerequisites = ["redirection-001"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+
+[[fixtures]]
+source = "inventory.txt"
+path = "inventory.txt"
+mode = "0644"
+
+[[objectives]]
+id = "first-three"
+description = "Save the first three lines of inventory.txt in first3.txt."
+check = { type = "file_contents", path = "first3.txt", text = "apples: 12\nbananas: 7\ncherries: 30\n" }
+
+[[objectives]]
+id = "last-two"
+description = "Save the last two lines of inventory.txt in last2.txt."
+check = { type = "file_contents", path = "last2.txt", text = "mangoes: 6\nnectarines: 14\n" }
+
+[[objectives]]
+id = "line-count"
+description = "Save the number of lines in inventory.txt, and nothing else, in lines.txt."
+check = { type = "file_contents", path = "lines.txt", text = "12\n" }
+
+[[objectives]]
+id = "fifth-line"
+description = "Save only line 5 of inventory.txt in fifth.txt."
+check = { type = "file_contents", path = "fifth.txt", text = "elderberries: 9\n" }

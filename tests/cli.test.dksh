@@ -213,7 +213,8 @@ test "list shows every lesson in learning-path order with status words" {
 	testing.eq(len(lines), every)
 	assert(text.startsWith(lines[0], "new        first-steps-001"), lines[0])
 	assert(text.contains(lines[0], "25 XP  Your first command"), lines[0])
-	assert(text.contains(lines[len(lines) - 1], "textools-001"), lines[len(lines) - 1])
+	var lastPath = toml.load("${sys.scriptDir()}/../curriculum/paths.toml").paths[1].lessons
+	assert(text.contains(lines[len(lines) - 1], lastPath[len(lastPath) - 1]), lines[len(lines) - 1])
 }
 
 test "list reflects progress" {
@@ -227,7 +228,7 @@ test "list reflects progress" {
 test "list --path filters; an unknown path is status 1 and names the choices" {
 	var r = app.run(["list", "--path", "text-processing"], deps())
 	testing.eq(r.status, 0)
-	testing.eq(len(text.lines(r.out)), 1)
+	testing.eq(len(text.lines(r.out)), len(toml.load("${sys.scriptDir()}/../curriculum/paths.toml").paths[1].lessons))
 	var bad = app.run(["list", "--path", "nope"], deps())
 	testing.eq(bad.status, 1)
 	assert(text.contains(bad.err, "fundamentals"), bad.err)

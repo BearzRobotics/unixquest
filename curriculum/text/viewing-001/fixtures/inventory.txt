@@ -1,0 +1,12 @@
+apples: 12
+bananas: 7
+cherries: 30
+dates: 4
+elderberries: 9
+figs: 15
+grapes: 22
+honeydew: 3
+kiwis: 18
+lemons: 11
+mangoes: 6
+nectarines: 14

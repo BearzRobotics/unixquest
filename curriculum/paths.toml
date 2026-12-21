@@ -23,4 +23,4 @@ lessons = [
 [[paths]]
 id = "text-processing"
 title = "Text processing"
-lessons = ["textools-001"]
+lessons = ["textools-001", "viewing-001", "grep-001"]

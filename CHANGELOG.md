@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Lessons viewing-001 (head, tail, wc) and grep-001 (grep -i/-v/-c/-rl), verified
+  with both shells (solutions, wrong attempts, tested transcripts).
 - Lesson files-001 "Tidy the inbox" (cp, mv, rm), with verified solutions and wrong
   attempts for bash and dksh; tests no longer hardcode the number of lessons.
 

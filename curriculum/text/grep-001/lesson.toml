@@ -1,0 +1,63 @@
+schema_version = 1
+
+[lesson]
+id = "grep-001"
+title = "Search inside files"
+category = "text"
+revision = 1
+difficulty = 2
+xp = 100
+estimated_minutes = 20
+shells = ["bash", "dksh"]
+prerequisites = ["viewing-001"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+
+[[fixtures]]
+source = "todo.txt"
+path = "todo.txt"
+mode = "0644"
+
+[[fixtures]]
+source = "ideas.txt"
+path = "notes/ideas.txt"
+mode = "0644"
+
+[[fixtures]]
+source = "pasta.txt"
+path = "notes/recipes/pasta.txt"
+mode = "0644"
+
+[[fixtures]]
+source = "soup.txt"
+path = "notes/recipes/soup.txt"
+mode = "0644"
+
+[[fixtures]]
+source = "salad.txt"
+path = "notes/recipes/salad.txt"
+mode = "0644"
+
+[[objectives]]
+id = "urgent-lines"
+description = "Save every line of todo.txt that mentions 'urgent', in any capitals, in urgent.txt."
+check = { type = "file_contents", path = "urgent.txt", text = "URGENT: call the bank\nUrgent: renew passport\n" }
+
+[[objectives]]
+id = "open-lines"
+description = "Save the lines of todo.txt that do not say 'done' in open.txt."
+check = { type = "file_contents", path = "open.txt", text = "URGENT: call the bank\nUrgent: renew passport\nclean garage\nwater plants\n" }
+
+[[objectives]]
+id = "done-count"
+description = "Save how many lines of todo.txt say 'done', as a single number, in done-count.txt."
+check = { type = "file_contents", path = "done-count.txt", text = "3\n" }
+
+[[objectives]]
+id = "garlic-files"
+description = "Save the names of the files under notes that mention 'garlic', in alphabetical order, in garlic-files.txt."
+check = { type = "file_contents", path = "garlic-files.txt", text = "notes/ideas.txt\nnotes/recipes/pasta.txt\nnotes/recipes/soup.txt\n" }
