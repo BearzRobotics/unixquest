@@ -2,8 +2,8 @@
 unixquest(1) — learn Unix and Linux with real commands in disposable labs
 
 Status: **in development.** Implemented: the menu with practice labs,
-`list`, `progress`, `validate-content`, `--help` and `--version`. `doctor` and
-`lesson` are *not implemented*. Practice labs need Linux and bubblewrap; see
+`list`, `progress`, `validate-content`, `doctor`, `--help` and `--version`.
+`lesson` is *not implemented*. Practice labs need Linux and bubblewrap; see
 SECURITY and BUGS for the limits of this first version.
 
 # SYNOPSIS
@@ -89,8 +89,16 @@ Progress is saved only after every objective of a lesson passes. XP is awarded
 once per lesson. Erasing progress needs a confirmation and keeps the old file as
 a backup.
 
-**doctor**, **lesson**
-: Not implemented. Each prints a message on standard error and exits 3.
+**doctor**
+: Checks this computer for what practice labs need and prints one line per
+item, tagged `[ok]`, `[MISSING]` or `[note]`, then what to do about anything
+missing. It changes nothing. The only thing it starts is the sandbox
+self-test (a throwaway sandbox that must not see a canary file in a temporary
+folder). Exit status 0 when everything required is present, 3 when something
+required is missing, 2 for extra arguments.
+
+**lesson**
+: Not implemented. It prints a message on standard error and exits 3.
 
 # EXAMPLES
 Check the whole shipped curriculum (output from this repository):

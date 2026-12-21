@@ -1,0 +1,78 @@
+# `unixquest doctor`: look at what this computer offers and say what is missing.
+# It changes nothing on the system. The one thing it does besides reading is the
+# backend's own self-test, which starts a throwaway sandbox that holds a harmless
+# canary file in a temporary folder; the folder is removed when the program ends.
+#
+# report(host, backend) -> {status, out}; status is 0 when every required item
+# is present and 3 when something required is missing. Every line starts with a
+# word in square brackets, so the report reads the same without colour.
+#   [ok]       present and fine
+#   [MISSING]  required, and not available: practice labs cannot start
+#   [note]     optional, or only a hint; does not change the exit status
+
+import "./bwrap" as bwrap
+import "./version" as version
+import "./display" as display
+
+fn line(tag, name, detail) {
+	var t = tag == "ok" ? "[ok]     " : (tag == "missing" ? "[MISSING]" : "[note]   ")
+	return "${t} ${name}: ${detail}\n"
+}
+
+pub fn report(h, be) {
+	var st = {out: "unixquest ${version.VERSION} - checking this computer (nothing is changed)\n\n", missing: 0, fix: []}
+
+	fn need(ok, name, good, bad, howToFix) {
+		if (ok) { st.out += line("ok", name, good) }
+		else { st.out += line("missing", name, bad); st.missing += 1; list.push(st.fix, howToFix) }
+	}
+
+	var linux = h.platform() == "linux"
+	need(linux, "Operating system", "Linux", "${h.platform()} is not supported yet; the practice labs need Linux",
+		"Use a Linux computer. Reading lessons and `unixquest list` still work elsewhere.")
+	need(!h.isRoot(), "User", "a normal user", "running as root",
+		"Run unixquest as a normal user. Labs refuse to start as root on purpose.")
+
+	var bw = h.which("bwrap")
+	var bwDetail = "not found"
+	var bwOk = false
+	if (bw != null) {
+		var v = h.run([bw, "--version"])
+		var ver = v.status == 0 ? bwrap.parseVersion(v.out) : null
+		if (ver == null) { bwDetail = "found at ${bw}, but its version could not be read" }
+		else if (!bwrap.atLeast(ver, [0, 8, 0])) { bwDetail = "version ${ver[0]}.${ver[1]}.${ver[2]} is too old (0.8.0 or newer is needed)" }
+		else { bwOk = true; bwDetail = "version ${ver[0]}.${ver[1]}.${ver[2]} at ${bw}" }
+	}
+	need(bwOk, "bubblewrap (the sandbox)", bwDetail, bwDetail,
+		"Install or update your distribution's `bubblewrap` package (package name is usually bubblewrap).")
+	need(h.which("timeout") != null, "timeout (time limits)", "found", "not found",
+		"Install your distribution's coreutils or util-core package, which provides `timeout`.")
+	need(h.which("bash") != null, "bash (starts the lab)", "found", "not found",
+		"Install `bash`. It is also one of the two shells you can practise with.")
+	need(h.taskCount() != null, "Process counting (/proc)", "readable", "cannot read /proc; the process limit cannot be set",
+		"Mount /proc, or run on a system where it is available.")
+
+	if (h.dkshExe() != null) { st.out += line("ok", "dksh (second lab shell)", "found") }
+	else { st.out += line("note", "dksh (second lab shell)", "not found; lessons can only be practised with bash") }
+
+	if (h.isTerminal()) { st.out += line("ok", "Terminal", "interactive (TERM=${display.line(h.termName())})") }
+	else { st.out += line("note", "Terminal", "input or output is not a terminal; the menu and labs need one, list/progress/validate-content do not") }
+
+	var p = be.probe()
+	if (p.status == "ok") { st.out += line("ok", "Sandbox self-test", "every protection was observed (no host files, clean environment, no network)") }
+	else {
+		var why = len(p.diagnostics) > 0 ? p.diagnostics[0] : "the self-test did not pass"
+		# Not counted twice when a missing item above already explains it.
+		if (st.missing == 0) {
+			st.out += line("missing", "Sandbox self-test", why)
+			st.missing += 1
+			list.push(st.fix, "Your system may restrict unprivileged user namespaces (for example an AppArmor or sysctl setting). unixquest will not run labs without full isolation and never falls back to your real system.")
+		} else { st.out += line("note", "Sandbox self-test", "skipped or failed, see above: ${why}") }
+	}
+
+	if (st.missing == 0) { st.out += "\nAll required items are present. Practice labs can start.\n"; return {status: 0, out: st.out} }
+	st.out += "\nWhat to do:\n"
+	for (f in st.fix) { st.out += "  - ${f}\n" }
+	st.out += "\nPractice labs will not start until the [MISSING] items are fixed. Lessons can still be read.\n"
+	return {status: 3, out: st.out}
+}

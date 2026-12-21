@@ -15,7 +15,7 @@ run() {
   fi
   rm -f /tmp/unixquest-test.$$
 }
-for t in content library progress engine tui cli bwrap bwrap-labs bwrap-inspect bwrap-engine bwrap-shell bwrap-shell-pty; do
+for t in content library progress engine tui cli doctor bwrap bwrap-labs bwrap-inspect bwrap-engine bwrap-shell bwrap-shell-pty; do
   run dksh --test "tests/$t.test.dksh"
 done
 run dksh tests/verify-solutions.dksh

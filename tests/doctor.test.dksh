@@ -1,0 +1,101 @@
+# `unixquest doctor` with a fake host: every requirement can be made missing, and
+# the report must say so, say what to do, and run nothing but `bwrap --version`.
+import "../src/doctor" as doctor
+import "../src/backend" as backend
+
+fn host(over = {}) {
+	var cfg = {
+		ran: [],
+		platform: "linux", root: false, tools: ["bwrap", "timeout", "bash"], bwrapOut: "bubblewrap 0.11.1\n", bwrapStatus: 0,
+		tasks: 1000, dksh: "/usr/bin/dksh", tty: true, term: "xterm-256color"
+	}
+	for (k in list.keys(over)) { cfg[k] = over[k] }
+	return {
+		ran: cfg.ran,
+		platform: fn() { return cfg.platform },
+		isRoot: fn() { return cfg.root },
+		which: fn(n) { return list.contains(cfg.tools, n) ? "/usr/bin/${n}" : null },
+		run: fn(argv) { list.push(cfg.ran, argv); return {out: cfg.bwrapOut, err: "", status: cfg.bwrapStatus} },
+		taskCount: fn() { return cfg.tasks },
+		dkshExe: fn() { return cfg.dksh },
+		isTerminal: fn() { return cfg.tty },
+		termName: fn() { return cfg.term }
+	}
+}
+
+class Probe {
+	var result = null
+	var calls = 0
+	fn init(r) { self.result = r }
+	fn probe() { self.calls += 1; return self.result }
+}
+
+fn okProbe() { return Probe(backend.result("ok", [], null, {backend: "bubblewrap"})) }
+fn badProbe(msg) { return Probe(backend.result("unavailable", [msg], null, null)) }
+
+test "everything present: exit 0, every line tagged, nothing run except the version" {
+	var h = host()
+	var r = doctor.report(h, okProbe())
+	assert(r.status == 0, r.out)
+	assert(text.contains(r.out, "[ok]      bubblewrap (the sandbox): version 0.11.1"), r.out)
+	assert(text.contains(r.out, "Practice labs can start."), r.out)
+	assert(!text.contains(r.out, "[MISSING]"), r.out)
+	assert(len(h.ran) == 1 && h.ran[0][1] == "--version", json.stringify(h.ran))
+}
+
+test "each required item missing gives exit 3, a [MISSING] line and a way to fix it" {
+	var cases = [
+		[{platform: "freebsd"}, "Operating system", "need Linux"],
+		[{root: true}, "User", "normal user"],
+		[{tools: ["timeout", "bash"]}, "bubblewrap (the sandbox)", "bubblewrap"],
+		[{tools: ["bwrap", "bash"]}, "timeout (time limits)", "timeout"],
+		[{tools: ["bwrap", "timeout"]}, "bash (starts the lab)", "bash"],
+		[{tasks: null}, "Process counting (/proc)", "/proc"],
+		[{bwrapOut: "garbage"}, "bubblewrap (the sandbox)", "version could not be read"],
+		[{bwrapOut: "bubblewrap 0.7.0\n"}, "bubblewrap (the sandbox)", "too old"],
+		[{bwrapStatus: 1}, "bubblewrap (the sandbox)", "version could not be read"],
+	]
+	for (c in cases) {
+		var r = doctor.report(host(c[0]), okProbe())
+		assert(r.status == 3, "${c[1]}: ${r.out}")
+		assert(text.contains(r.out, "[MISSING] ${c[1]}"), "${c[1]}: ${r.out}")
+		assert(text.contains(r.out, "What to do:") && text.contains(r.out, "will not start until"), r.out)
+	}
+	assert(text.contains(doctor.report(host({platform: "freebsd"}), okProbe()).out, "Use a Linux computer"))
+}
+
+test "a failed sandbox self-test is its own [MISSING] item with the reason" {
+	var r = doctor.report(host(), badProbe("self-test failed: nested user namespaces are not blocked"))
+	assert(r.status == 3, r.out)
+	assert(text.contains(r.out, "[MISSING] Sandbox self-test: self-test failed: nested user namespaces are not blocked"), r.out)
+	assert(text.contains(r.out, "never falls back to your real system"), r.out)
+}
+
+test "when something else is missing the self-test failure is a note, not a second MISSING" {
+	var r = doctor.report(host({tools: ["timeout", "bash"]}), badProbe("bubblewrap (bwrap) is not installed"))
+	assert(r.status == 3)
+	assert(text.contains(r.out, "[note]    Sandbox self-test"), r.out)
+	var count = 0
+	for (l in text.lines(r.out)) { if (text.startsWith(l, "[MISSING]")) { count += 1 } }
+	assert(count == 1, r.out)
+}
+
+test "optional items only produce notes and keep exit 0" {
+	var r = doctor.report(host({dksh: null, tty: false}), okProbe())
+	assert(r.status == 0, r.out)
+	assert(text.contains(r.out, "[note]    dksh (second lab shell): not found"), r.out)
+	assert(text.contains(r.out, "[note]    Terminal: input or output is not a terminal"), r.out)
+}
+
+test "a hostile TERM value cannot put control characters in the report" {
+	var esc = text.chr(27)
+	var r = doctor.report(host({term: "${esc}[2J${esc}]0;owned${text.chr(7)}evil"}), okProbe())
+	assert(!text.contains(r.out, esc) && !text.contains(r.out, text.chr(7)), json.stringify(r.out))
+	assert(r.status == 0)
+}
+
+test "doctor only reads: the self-test is asked for exactly once and no lab is made" {
+	var p = okProbe()
+	doctor.report(host(), p)
+	assert(p.calls == 1)
+}

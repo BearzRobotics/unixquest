@@ -5,6 +5,7 @@ import "../src/cli" as app
 import "../src/version" as version
 import "../src/tui" as tui
 import "../src/progress" as progress
+import "../src/backend" as backend
 
 const BIN = "${sys.scriptDir()}/../bin/unixquest"
 const CURRICULUM = "${sys.scriptDir()}/../curriculum"
@@ -96,11 +97,47 @@ test "usage errors have status 2 and name the problem" {
 }
 
 test "planned commands are reported as unavailable, status 3" {
-	for (c in ["doctor", "lesson"]) {
+	for (c in ["lesson"]) {
 		var r = app.run([c])
 		testing.eq(r.status, 3, c)
 		assert(text.contains(r.err, "not implemented"), c)
 	}
+}
+
+class FixedProbe {
+	var result = null
+	fn init(r) { self.result = r }
+	fn probe() { return self.result }
+}
+
+fn quietHost() {
+	return {
+		platform: fn() { return "linux" }, isRoot: fn() { return false }, which: fn(n) { return "/usr/bin/${n}" },
+		run: fn(argv) { return {out: "bubblewrap 0.11.1\n", err: "", status: 0} }, taskCount: fn() { return 10 },
+		dkshExe: fn() { return "/usr/bin/dksh" }, isTerminal: fn() { return false }, termName: fn() { return "dumb" }
+	}
+}
+
+test "doctor reports through the injected host and backend; status follows the sandbox result" {
+	var good = app.run(["doctor"], {host: quietHost(), backend: FixedProbe(backend.result("ok", [], null, {}))})
+	testing.eq(good.status, 0, good.out)
+	assert(text.contains(good.out, "[ok]      Sandbox self-test"), good.out)
+	assert(good.err == "")
+	var bad = app.run(["doctor"], {host: quietHost(), backend: FixedProbe(backend.result("unavailable", ["no namespaces"], null, null))})
+	testing.eq(bad.status, 3, bad.out)
+	assert(text.contains(bad.out, "[MISSING] Sandbox self-test: no namespaces"), bad.out)
+}
+
+test "doctor --help works without a sandbox, -h agrees, and extra arguments are a usage error" {
+	var h = app.run(["doctor", "--help"])
+	testing.eq(h.status, 0)
+	assert(text.contains(h.out, "Exit status:") && text.contains(h.out, "changes nothing"), h.out)
+	testing.eq(app.run(["doctor", "-h"]).out, h.out)
+	var bad = app.run(["doctor", "now"])
+	testing.eq(bad.status, 2)
+	assert(bad.out == "" && text.contains(bad.err, "takes no arguments"), bad.err)
+	assert(text.contains(app.run(["--help"]).out, "unixquest doctor"))
+	assert(!text.contains(app.run(["--help"]).out, "not available in this build"))
 }
 
 test "the shipped curriculum validates" {

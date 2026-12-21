@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `unixquest doctor`: checks the OS, user, bubblewrap version, timeout, bash,
+  /proc and the sandbox self-test; prints [ok]/[MISSING]/[note] lines and what to
+  do; changes nothing; exit 3 when something required is missing. The top-level
+  help no longer says labs are unavailable.
+
 - Lessons viewing-001 (head, tail, wc) and grep-001 (grep -i/-v/-c/-rl), verified
   with both shells (solutions, wrong attempts, tested transcripts).
 - Lesson files-001 "Tidy the inbox" (cp, mv, rm), with verified solutions and wrong

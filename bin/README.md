@@ -12,7 +12,7 @@ bin/unixquest --help
 ```
 
 Implemented: the menu, `list`, `progress`, `validate-content`, `--help` and
-`--version`. `doctor` and `lesson` are not implemented and exit with status 3.
+`--version`. `lesson` is not implemented and exits with status 3; `doctor` checks this computer.
 The menu's practice lab needs Linux, bubblewrap 0.8.0 or newer, and the
 programs listed in docs/BACKEND-BWRAP.md; if any is missing it says so and
 starts nothing. There is no host-shell fallback and no installer. See

@@ -11,6 +11,7 @@ import "./progress" as progress
 import "./backend" as backend
 import "./bwrap" as bwrap
 import "./tui" as tui
+import "./doctor" as doctor
 
 const MAX_LESSONS = 5000
 
@@ -21,13 +22,16 @@ Usage:
   unixquest list [--path ID] [--content DIR]
   unixquest progress [--content DIR]
   unixquest validate-content [--] PATH
+  unixquest doctor
   unixquest [--help | --version]
 
-With no command, unixquest opens the menu. Practice labs are not
-available in this build: no isolation backend exists yet, so lessons can
-be read, hinted and reviewed but not practised.
+With no command, unixquest opens the menu. Practice labs run inside a
+bubblewrap sandbox on Linux; if the sandbox cannot be made fully safe,
+labs refuse to start (they never run on your real system). Run
+`unixquest doctor` to see what is missing.
 
 Commands:
+  doctor            Check this computer for lab requirements.
   list              Show lessons and your status for each.
   progress          Show your XP and completed lessons.
   validate-content  Check lesson packs without running anything.
@@ -38,7 +42,7 @@ Options:
   --version      Show the version and exit.
 
 Progress is kept in XDG_DATA_HOME/unixquest (default
-~/.local/share/unixquest). Not yet implemented (exit 3): doctor, lesson.
+~/.local/share/unixquest). Not yet implemented (exit 3): lesson.
 
 Exit status: 0 success, 1 failure, 2 wrong usage, 3 not available.
 """
@@ -60,6 +64,22 @@ Options:
 
 Exit status: 0 success, 1 unknown path or unreadable progress, 2 wrong
 usage, 3 no lessons found.
+"""
+
+const HELP_DOCTOR = """unixquest doctor - check this computer
+
+Usage:
+  unixquest doctor
+  unixquest doctor --help
+
+Looks at what practice labs need and prints one line per item, each starting
+with [ok], [MISSING] or [note], then what to do about anything missing. It
+changes nothing on your system. The only thing it starts is the sandbox
+self-test: a throwaway sandbox that must not see a harmless canary file in a
+temporary folder. It needs no network and no administrator rights.
+
+Exit status: 0 everything required is present, 2 wrong usage, 3 something
+required is missing (labs would refuse to start).
 """
 
 const HELP_PROGRESS = """unixquest progress - show your progress
@@ -275,6 +295,15 @@ fn progressCommand(rest, deps) {
 	return result(0, out, "")
 }
 
+fn doctorCommand(rest, deps) {
+	if (wantsHelp(rest)) { return result(0, HELP_DOCTOR, "") }
+	if (len(rest) > 0) { return usageError("doctor: takes no arguments, got ${safe(rest[0])}") }
+	var h = deps["host"] orelse bwrap.realHost()
+	var be = deps["backend"] orelse bwrap.BwrapBackend(h, null)
+	var r = doctor.report(h, be)
+	return result(r.status, r.out, "")
+}
+
 fn menuCommand(rest, deps) {
 	var po = parseOptions(rest, ["--content"])
 	if (!po.ok) { return usageError(po.error) }
@@ -303,7 +332,8 @@ pub fn run(argv, deps = {}) {
 	if (first == "validate-content") { return validateContent(argv[1..]) }
 	if (first == "list") { return listCommand(argv[1..], deps) }
 	if (first == "progress") { return progressCommand(argv[1..], deps) }
-	if (list.contains(["doctor", "lesson"], first)) {
+	if (first == "doctor") { return doctorCommand(argv[1..], deps) }
+	if (list.contains(["lesson"], first)) {
 		return result(3, "", "unixquest: `${first}` is not implemented yet.\nTry `unixquest --help`.\n")
 	}
 	if (text.startsWith(first, "-")) { return usageError("unknown option ${safe(first)}") }
