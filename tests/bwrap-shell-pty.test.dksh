@@ -9,6 +9,8 @@
 # TIOCSTI on kernels that still allow it.
 import "../src/bwrap" as bw
 
+import "../src/progress" as progress
+
 const HELPER = "${sys.scriptDir()}/bwrap-shell-helper.dksh"
 const DRIVER = "${sys.scriptDir()}/pty-drive.sh"
 
@@ -150,8 +152,17 @@ const BIN = "${sys.scriptDir()}/../bin/unixquest"
 
 # Run the real launcher on a pty in line mode (TERM=dumb) with throwaway data and
 # state folders, typing `steps` at it. Returns the screen text and the folders.
-fn menuSession(steps) {
+fn menuSession(steps, seed = []) {
 	var top = file.tempDir()
+	if (len(seed) > 0) {
+		# Lessons already completed, so that prerequisites are met.
+		file.mkdir(path.join(top, "data"))
+		file.mkdir(path.join(top, "data", "unixquest"))
+		var d = progress.empty()
+		for (id in seed) { progress.recordCompletion(d, {id: id, revision: 1, xp: 1}, [], "2026-01-01T00:00:00Z") }
+		var saved = progress.save(path.join(top, "data", "unixquest"), d)
+		assert(saved.ok, json.stringify(saved))
+	}
 	var cmd = "env XDG_DATA_HOME=${top}/data XDG_STATE_HOME=${top}/state TERM=dumb ${sys.exe()} ${BIN}"
 	var argv = [DRIVER, "2.5", cmd]
 	for (s in steps) { list.push(argv, "${s[0]}"); list.push(argv, s[1]) }
@@ -185,5 +196,53 @@ test "after Ctrl-C the learner can go back into the same lab and finish" {
 		var saved = json.parse(file.read(path.join(m.data, "progress.json")))
 		assert(saved.lessons["first-steps-001"].xp_awarded == 25)
 		assert(path.type(m.labs) != "dir" || len(file.list(m.labs)) == 0, "a lab was left behind")
+	})
+}
+
+# permissions-001 through the real menu: Learning paths > Unix fundamentals >
+# lesson 9 > Practice lab > shell > open shell > validate, then back out.
+const PREREQS = ["first-steps-001", "terminal-001"]
+
+fn permissionsSession(shellKey, commands, extraAfter = []) {
+	var steps = [[0.8, "2\\n"], [0.8, "1\\n"], [0.8, "9\\n"], [0.8, "4\\n"], [0.8, "${shellKey}\\n"], [0.8, "1\\n"]]
+	for (c in commands) { list.push(steps, [1.4, "${c}\\n"]) }
+	list.push(steps, [0.6, "exit\\n"])
+	list.push(steps, [1.2, "2\\n"])
+	for (x in extraAfter) { list.push(steps, x) }
+	return menuSession(steps, PREREQS)
+}
+
+fn finishedOk(m, shell) {
+	assert(text.contains(m.screen, "Opening a ${shell} shell inside the lab"), m.screen)
+	assert(text.contains(m.screen, "PASS: Copy note.txt to secret.txt."), m.screen)
+	assert(text.contains(m.screen, "PASS: Preserve the original note's contents."), m.screen)
+	assert(text.contains(m.screen, "PASS: Set secret.txt permissions to 0600."), m.screen)
+	assert(text.contains(m.screen, "Lesson completed! You earned 100 XP."), m.screen)
+	var saved = json.parse(file.read(path.join(m.data, "progress.json")))
+	assert(saved.lessons["permissions-001"].xp_awarded == 100 && saved.lessons["permissions-001"].completions == 1)
+	assert(path.type(m.labs) != "dir" || len(file.list(m.labs)) == 0, "a lab was left behind")
+}
+
+test "permissions-001 end to end with a real bash in the lab" {
+	runIf(fn() {
+		var m = permissionsSession(1, ["cp note.txt secret.txt", "chmod 600 secret.txt"])
+		finishedOk(m, "bash")
+	})
+}
+
+test "permissions-001 end to end with a real dksh in the lab" {
+	runIf(fn() {
+		var m = permissionsSession(2, ["cp note.txt secret.txt", "chmod 600 secret.txt"])
+		finishedOk(m, "dksh")
+	})
+}
+
+test "permissions-001: a wrong first attempt gives feedback, then the learner fixes it and completes" {
+	runIf(fn() {
+		# Copy only (mode stays 0644): validate fails on the mode, shell again, fix, validate.
+		var m = permissionsSession(1, ["cp note.txt secret.txt"], [[0.8, "1\\n"], [1.4, "chmod 600 secret.txt\\n"], [0.6, "exit\\n"], [1.2, "2\\n"]])
+		assert(text.contains(m.screen, "NOT YET: Set secret.txt permissions to 0600."), m.screen)
+		assert(text.contains(m.screen, "secret.txt has mode 0644, not 0600"), m.screen)
+		finishedOk(m, "bash")
 	})
 }
