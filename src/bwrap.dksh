@@ -1,0 +1,587 @@
+# Bubblewrap lab backend. STATUS: probe, create, setup, inspect, reset, close,
+# recover_orphans and interactive (a hand-off shell on the real terminal; no
+# embedded terminal yet) are implemented. Design and measurements:
+# docs/BACKEND-BWRAP.md. Contract: docs/BACKEND-CONTRACT.md.
+#
+# probe() never trusts that bwrap merely exists. It runs a short self-test inside
+# the real sandbox flags and refuses unless every protection is observed:
+# no host files, a scrubbed environment, no network interface, and no nested user
+# namespaces. If anything is missing the answer is "unavailable" and the caller
+# must stop; there is no fallback to the host.
+#
+# All host interaction goes through a `host` object (see realHost) so tests can
+# simulate missing protections without touching the machine.
+
+import "./backend" as backend
+import "./content" as content
+
+const MIN_VERSION = [0, 8, 0]
+const SANDBOX_PATH = "/usr/bin:/bin"
+const TUNNEL_FALLBACK = '^(sit|tunl|ip6tnl|ip6gre|gre|gretap|ip6gretap|erspan|ip_vti|ip6_vti)[0-9]*$'
+
+# "bubblewrap 0.11.1" -> [0, 11, 1], or null.
+pub fn parseVersion(s) {
+	var m = regex('([0-9]+)\.([0-9]+)\.([0-9]+)').match(s)
+	if (m == null) { return null }
+	return [int(m[1]), int(m[2]), int(m[3])]
+}
+
+# True if version a is at least b (both [major, minor, patch]).
+pub fn atLeast(a, b) {
+	for (i in [0, 1, 2]) {
+		if (a[i] > b[i]) { return true }
+		if (a[i] < b[i]) { return false }
+	}
+	return true
+}
+
+# The flags every learner or inspection sandbox gets. `binds` is a list of
+# argv fragments added by the caller (for example the workspace). Nothing from
+# the host home directory, no network, no sockets, minimal /dev and /proc, an
+# empty environment apart from what is set here, and no nested user namespaces.
+pub fn baseArgs(extra) {
+	var a = ["--unshare-all", "--unshare-user", "--disable-userns", "--assert-userns-disabled",
+		"--die-with-parent", "--new-session",
+		"--ro-bind", "/usr", "/usr", "--symlink", "usr/bin", "/bin", "--symlink", "usr/lib", "/lib",
+		"--symlink", "usr/lib64", "/lib64", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp",
+		"--clearenv", "--setenv", "PATH", SANDBOX_PATH, "--setenv", "HOME", "/tmp", "--setenv", "TERM", "dumb"]
+	for (x in extra) { list.push(a, x) }
+	return a
+}
+
+# The real host. Each field is a function so tests can replace it.
+pub fn realHost() {
+	return {
+		platform: fn() { return sys.platform().os },
+		isRoot: fn() { return sys.isRoot() },
+		which: fn(name) { return sys.which(name) },
+		run: fn(argv) { return capture(@argv) },
+		canaryDir: fn() { return file.tempDir() },
+		writeCanary: fn(p) { file.write(p, "unixquest canary") },
+		pid: fn() { return sys.pid() },
+		# How many tasks (threads) this user's processes hold, from /proc, or null.
+		# This is what the kernel compares with the process limit.
+		taskCount: fn() {
+			var uid = sys.uid()
+			var total = 0
+			try {
+				for (name in file.list("/proc")) {
+					if (regex('^[0-9]+$').match(name) == null) { continue }
+					try {
+						var st = file.read("/proc/${name}/status")
+						var u = regex('Uid:\s+([0-9]+)').match(st)
+						var t = regex('Threads:\s+([0-9]+)').match(st)
+						if (u != null && t != null && int(u[1]) == uid) { total += int(t[1]) }
+					} catch (e) { }
+				}
+			} catch (e) { return null }
+			return total > 0 ? total : null
+		},
+		dkshExe: fn() { return sys.exe() },
+		termName: fn() { return env.TERM orelse "" },
+		isTerminal: fn() { return term.isTerminal() && status(test -t 0) == 0 },
+		# The terminal settings as `stty -g` writes them, or null.
+		ttyState: fn() {
+			var r = capture(stty -g)
+			if (r.status != 0) { return null }
+			var t = text.trim(r.out)
+			return regex('^[0-9a-fA-F:]+$').match(t) == null ? null : t
+		},
+		# Put the terminal back: its saved settings, then switch off the modes a
+		# shell or program may have turned on and not turned off again.
+		restoreTerminal: fn(saved) {
+			var esc = text.chr(27)
+			var s1 = status(stty ${saved})
+			print("${esc}[?2004l${esc}[?1l${esc}[?1000l${esc}[?1002l${esc}[?1006l${esc}[0m${esc}[?25h")
+			return s1
+		},
+		# Run with the real terminal as input and output; the status of the command.
+		attach: fn(argv, statusPath) { return status(@argv) },
+		inspectorPath: fn() { return path.join(sys.scriptDir(), "inspector.dksh") },
+		# Start time of a process from /proc, "unsupported" without /proc, null if
+		# the process does not exist. Pairing pid with start time defeats pid reuse.
+		procStart: fn(pid) {
+			if (path.type("/proc/self") == null) { return "unsupported" }
+			if (path.type("/proc/${pid}") == null) { return null }
+			try {
+				var st = file.read("/proc/${pid}/stat")
+				var rest = text.split(st, ") ")
+				var fields = text.split(rest[len(rest) - 1], " ")
+				return fields[19]
+			} catch (e) { return null }
+		},
+		randomHex: fn() {
+			var r = capture(sh -c 'head -c 8 /dev/urandom | od -An -tx1 | tr -d " \n"')
+			return r.out
+		}
+	}
+}
+
+# Where labs live: STATE_HOME/unixquest/labs (a relative XDG_STATE_HOME is ignored).
+pub fn defaultLabsRoot() {
+	var base = env.XDG_STATE_HOME orelse ""
+	if (base == "" || !text.startsWith(base, "/")) {
+		var home = env.HOME orelse ""
+		if (home == "" || !text.startsWith(home, "/")) { return null }
+		base = path.join(home, ".local", "state")
+	}
+	return path.join(base, "unixquest", "labs")
+}
+
+const ID_PATTERN = '^[0-9a-f]{16}$'
+const MODE_PATTERN = '^0?[0-7]{3}$'
+const MAX_FIXTURES = 256
+const MAX_FILE = 65536
+const MAX_TOTAL = 1048576
+const MAX_READ = 65536
+
+# Limits for the interactive shell (docs/BACKEND-BWRAP.md). None of them needs
+# privileges.
+const LIMIT_MEMORY_KB = 2097152
+const LIMIT_FILE_BLOCKS = 65536
+const LIMIT_CPU_SECONDS = 3600
+const LIMIT_WALL_SECONDS = 14400
+# Processes: RLIMIT_NPROC counts every task (thread) of the user, so the limit is
+# the user's current count plus this headroom. It caps what the lab can start
+# and does not affect the user's other programs (measured: docs/BACKEND-BWRAP.md).
+const LIMIT_TASK_HEADROOM = 512
+
+pub fn validId(id) { return type(id) == "string" && regex(ID_PATTERN).match(id) != null }
+
+# Checks a fixture list without touching the disk. Returns null if fine or a sentence.
+pub fn checkFixtures(fixtures) {
+	if (type(fixtures) != "array" || len(fixtures) > MAX_FIXTURES) { return "too many fixtures or not a list" }
+	var seen = {}
+	var total = 0
+	for (f in fixtures) {
+		if (type(f) != "map") { return "a fixture is not a table" }
+		if (!content.safeRelPath(f["path"] orelse null)) { return "unsafe fixture path" }
+		if (type(f["mode"] orelse null) != "string" || regex(MODE_PATTERN).match(f["mode"]) == null) { return "fixture mode must be three octal digits, with no setuid, setgid or sticky bit" }
+		if (type(f["content"] orelse null) != "string" || len(f["content"]) > MAX_FILE) { return "fixture content must be text of at most 65536 bytes" }
+		if (list.contains(list.keys(seen), f["path"])) { return "duplicate fixture path" }
+		seen[f["path"]] = true
+		total += len(f["content"])
+	}
+	if (total > MAX_TOTAL) { return "fixtures are too large" }
+	for (a in list.keys(seen)) {
+		for (b in list.keys(seen)) {
+			if (text.startsWith(b, "${a}/")) { return "a fixture path is both a file and a folder" }
+		}
+	}
+	return null
+}
+
+fn unavailable(msg) { return backend.result("unavailable", [msg], null, null) }
+
+pub class BwrapBackend {
+	var host = null
+	var root = null
+	var labs = {}
+	var taskHeadroom = LIMIT_TASK_HEADROOM
+	var probeDone = false
+	var probeError = null
+
+	# h: host object (tests replace it); labsRoot: where labs live (tests use a
+	# temporary folder, never the real state directory).
+	fn init(h = null, labsRoot = null) {
+		self.host = h == null ? realHost() : h
+		self.root = labsRoot == null ? defaultLabsRoot() : labsRoot
+	}
+
+	fn reason() { return "bubblewrap backend: this operation is not implemented yet" }
+
+	# Each check returns null when fine or a sentence saying what is missing.
+	fn check() {
+		var h = self.host
+		if (h.platform() != "linux") { return "the bubblewrap backend needs Linux" }
+		if (h.isRoot()) { return "refusing to run as root; run unixquest as a normal user" }
+		var bw = h.which("bwrap")
+		if (bw == null) { return "bubblewrap (bwrap) is not installed; install your distribution's bubblewrap package" }
+		var v = h.run([bw, "--version"])
+		var ver = v.status == 0 ? parseVersion(v.out) : null
+		if (ver == null) { return "could not read the bubblewrap version" }
+		if (!atLeast(ver, MIN_VERSION)) { return "bubblewrap ${ver[0]}.${ver[1]}.${ver[2]} is too old; 0.8.0 or newer is needed for --disable-userns" }
+		if (h.which("timeout") == null) { return "the 'timeout' program is required for time limits and was not found" }
+
+		# Live self-test with the real flags: a canary file must be invisible, the
+		# environment must hold only what we set, and there must be no network
+		# interface besides loopback.
+		var dir = h.canaryDir()
+		var canary = path.join(dir, "canary")
+		h.writeCanary(canary)
+		var base = baseArgs([])
+		var t1 = h.run([bw] + base + ["--", "/usr/bin/test", "!", "-e", canary])
+		if (t1.status != 0) { return "self-test failed: a host file was visible inside the sandbox, or the sandbox could not start (needs unprivileged user namespaces)" }
+		var t2 = h.run([bw] + base + ["--", "/usr/bin/env"])
+		if (t2.status != 0) { return "self-test failed: could not inspect the sandbox environment" }
+		var names = []
+		for (line in text.lines(t2.out)) {
+			if (line != "") { list.push(names, text.split(line, "=")[0]) }
+		}
+		for (n in names) {
+			if (n != "PATH" && n != "HOME" && n != "TERM" && n != "PWD") { return "self-test failed: the sandbox environment is not clean" }
+		}
+		var t3 = h.run([bw] + base + ["--", "/usr/bin/cat", "/proc/net/dev"])
+		if (t3.status != 0) { return "self-test failed: could not check the network inside the sandbox" }
+		# Only loopback and the kernel's unconfigured fallback tunnel devices (for
+		# example sit0, which appears in every new network namespace when that module
+		# is loaded and carries nothing) may exist, and there must be no route.
+		for (line in text.lines(t3.out)) {
+			var m = regex('^\s*([^:\s]+):').match(line)
+			if (m != null && m[1] != "lo" && regex(TUNNEL_FALLBACK).match(m[1]) == null) { return "self-test failed: a network interface is visible inside the sandbox" }
+		}
+		var t3b = h.run([bw] + base + ["--", "/usr/bin/cat", "/proc/net/route"])
+		if (t3b.status != 0) { return "self-test failed: could not check the network routes inside the sandbox" }
+		var routes = 0
+		for (line in text.lines(t3b.out)) { if (line != "" && !text.startsWith(line, "Iface")) { routes += 1 } }
+		if (routes > 0) { return "self-test failed: the sandbox has a network route" }
+		var t4 = h.run([bw] + base + ["--", "/usr/bin/unshare", "-U", "/usr/bin/true"])
+		if (t4.status == 0) { return "self-test failed: nested user namespaces are not blocked" }
+		return null
+	}
+
+	fn probe() {
+		var bad = self.check()
+		if (bad != null) { return unavailable(bad) }
+		return backend.result("ok", [], null, {backend: "bubblewrap", runs_commands: true, shells: ["bash", "dksh"]})
+	}
+
+	# ---- lab folders --------------------------------------------------------
+	# labs/ID/owner.json  (outside the sandbox; the learner never sees it)
+	# labs/ID/work/       (the only host folder bound into a sandbox)
+
+	fn prepareRoot() {
+		if (self.root == null) { return "cannot find a place to keep labs: set HOME or XDG_STATE_HOME to an absolute path" }
+		var t = path.type(self.root)
+		if (t == "link") { return "the labs folder is a symbolic link; refusing to use it" }
+		if (t != null && t != "dir") { return "the labs path exists but is not a folder" }
+		if (t == null) {
+			try { file.mkdir(self.root) } catch (e) { return "cannot create the labs folder: ${e.message}" }
+		}
+		var c = self.host.run(["chmod", "700", self.root])
+		if (c.status != 0) { return "cannot protect the labs folder" }
+		return null
+	}
+
+	fn labDir(id) { return path.join(self.root, id) }
+
+	# Remove a lab folder we own. Every check is repeated here on purpose: the
+	# id pattern, a real directory (not a link) directly under the labs root, and
+	# a marker that names this id. Returns null or a sentence.
+	fn removeLab(id) {
+		if (!validId(id)) { return "not a lab id" }
+		var dir = self.labDir(id)
+		if (path.type(dir) != "dir") { return "lab folder is missing or is not a plain folder" }
+		var m = self.readMarker(id)
+		if (m == null) { return "lab folder has no valid owner marker" }
+		self.host.run(["chmod", "-R", "u+rwX", dir])
+		var r = self.host.run(["rm", "-rf", "--", dir])
+		if (path.type(dir) != null) { return "could not remove the lab folder" }
+		return null
+	}
+
+	fn readMarker(id) {
+		var mp = path.join(self.labDir(id), "owner.json")
+		if (path.type(mp) != "file") { return null }
+		try {
+			var m = json.parse(file.read(mp))
+			if (type(m) != "map" || m["id"] != id || type(m["pid"]) != "int" || type(m["start"]) != "string") { return null }
+			return m
+		} catch (e) { return null }
+	}
+
+	fn create(spec) {
+		if (type(spec) != "map" || spec["network"] != false || spec["root"] != false) {
+			return backend.result("invalid", ["labs must have no network and no root"], null, null)
+		}
+		if (!self.probeDone) { self.probeError = self.check() ; self.probeDone = true }
+		if (self.probeError != null) { return unavailable(self.probeError) }
+		var bad = self.prepareRoot()
+		if (bad != null) { return unavailable(bad) }
+		var h = self.host
+		var start = h.procStart(h.pid())
+		if (start == null) { return backend.result("error", ["cannot read this process's start time"], null, null) }
+		for (attempt in 0..5) {
+			var id = h.randomHex()
+			if (!validId(id)) { return backend.result("error", ["could not get random bytes for a lab id"], null, null) }
+			var dir = self.labDir(id)
+			var mk = h.run(["mkdir", "-m", "700", dir])
+			if (mk.status != 0) { continue }
+			var mw = h.run(["mkdir", "-m", "700", path.join(dir, "work")])
+			var marker = json.stringify({schema: 1, id: id, pid: h.pid(), start: start, created: time.format("%Y-%m-%dT%H:%M:%SZ", time.now(), "UTC")})
+			try { file.write(path.join(dir, "owner.json"), marker) } catch (e) { mw = {status: 1} }
+			if (mw.status != 0) {
+				h.run(["rmdir", path.join(dir, "work")])
+				h.run(["rm", "-f", "--", path.join(dir, "owner.json")])
+				h.run(["rmdir", dir])
+				return backend.result("error", ["could not set up the lab folder"], null, null)
+			}
+			self.labs[id] = {setup: false, fixtures: null}
+			return backend.result("ok", [], id, null)
+		}
+		return backend.result("error", ["could not create a lab folder"], null, null)
+	}
+
+	fn setup(lab, fixtures) {
+		if (!validId(lab) || !list.contains(list.keys(self.labs), lab)) {
+			return backend.result("invalid", ["unknown lab"], null, null)
+		}
+		if (self.labs[lab].setup) { return backend.result("invalid", ["this lab is already set up; reset it first"], lab, null) }
+		var bad = checkFixtures(fixtures)
+		if (bad != null) { return backend.result("invalid", [bad], lab, null) }
+		var work = path.join(self.labDir(lab), "work")
+		if (path.type(work) != "dir" || len(file.list(work)) != 0) {
+			return backend.result("error", ["the lab workspace is not empty or is missing"], lab, null)
+		}
+		var failed = self.writeFixtures(work, fixtures)
+		if (failed != null) { return backend.result("error", [failed], lab, null) }
+		self.labs[lab].setup = true
+		self.labs[lab].fixtures = fixtures
+		return backend.result("ok", [], lab, null)
+	}
+
+	# Writes already-checked fixtures into an empty workspace. On any failure the
+	# workspace is deleted and recreated empty, so nothing is left half written.
+	fn writeFixtures(work, fixtures) {
+		var failed = null
+		for (f in fixtures) {
+			if (failed != null) { break }
+			var target = path.join(work, f["path"])
+			var parent = path.dir(target)
+			try {
+				file.mkdir(parent)
+				if (path.type(parent) != "dir" || path.type(target) != null) { failed = "fixture path conflicts with another" }
+				else {
+					file.write(target, f["content"])
+					var c = self.host.run(["chmod", f["mode"], target])
+					if (c.status != 0) { failed = "could not set a fixture mode" }
+				}
+			} catch (e) { failed = "could not write a fixture" }
+		}
+		if (failed != null) {
+			self.host.run(["chmod", "-R", "u+rwX", work])
+			self.host.run(["rm", "-rf", "--", work])
+			self.host.run(["mkdir", "-m", "700", work])
+		}
+		return failed
+	}
+
+	# Not part of the backend contract: the extra sandbox arguments that bind this
+	# lab's workspace at /work. Callers outside the backend must not use host paths.
+	fn workspaceArgs(lab) {
+		if (!validId(lab) || !list.contains(list.keys(self.labs), lab)) { return null }
+		return ["--bind", path.join(self.labDir(lab), "work"), "/work", "--chdir", "/work"]
+	}
+
+	# Hand the learner a shell in the lab on the real terminal and return when it
+	# ends. Honest limits of this first implementation (docs/BACKEND-BWRAP.md):
+	#  - there is no job control inside the lab shell (no fg, bg, Ctrl-Z), and
+	#  - Ctrl-C reaches the whole foreground group, so it ENDS the lab shell and
+	#    returns here; the files in the lab are kept.
+	# Output is not filtered, so only content you trust should be practised this
+	# way. Data on success: {ended: "exit"|"interrupted"|"killed", code}.
+	fn interactive(lab, shell) {
+		if (!validId(lab) || !list.contains(list.keys(self.labs), lab)) {
+			return backend.result("invalid", ["unknown lab"], null, null)
+		}
+		if (shell != "bash" && shell != "dksh") { return backend.result("invalid", ["unknown shell"], lab, null) }
+		if (!self.labs[lab].setup) { return backend.result("invalid", ["this lab is not set up"], lab, null) }
+		if (!self.probeDone || self.probeError != null) { return unavailable(self.probeError orelse "the sandbox has not been checked") }
+		var h = self.host
+		var bw = h.which("bwrap")
+		var bash = h.which("bash")
+		if (bw == null || h.which("timeout") == null || bash == null) { return unavailable("bubblewrap, timeout or bash is missing") }
+		if (!h.isTerminal()) { return unavailable("the lab shell needs a terminal; run unixquest in a terminal window, not through a pipe") }
+		var tasks = h.taskCount()
+		if (tasks == null) { return unavailable("cannot count your running processes, so the process limit could not be set") }
+		var saved = h.ttyState()
+		if (saved == null) { return unavailable("cannot read the terminal settings, so they could not be restored afterwards") }
+		var dir = self.labDir(lab)
+		var work = path.join(dir, "work")
+		if (path.type(work) != "dir") { return backend.result("error", ["the lab workspace is missing"], lab, null) }
+		var statusPath = path.join(dir, "status.json")
+		h.run(["rm", "-f", "--", statusPath])
+
+		var tname = h.termName()
+		if (regex('^[A-Za-z0-9._+-]{1,40}$').match(tname) == null) { tname = "dumb" }
+		var binds = ["--bind", work, "/work", "--chdir", "/work",
+			"--setenv", "HOME", "/work", "--setenv", "TERM", tname, "--setenv", "PS1", "lab$ ",
+			# Shell history and other per-user state go to the sandbox's private /tmp,
+			# which disappears with it, so the workspace holds only what the lesson put
+			# there and what the learner makes (lessons list it with `ls -a`).
+			"--setenv", "HISTFILE", "/dev/null", "--setenv", "XDG_STATE_HOME", "/tmp/.state",
+			"--setenv", "XDG_CONFIG_HOME", "/tmp/.config", "--setenv", "XDG_CACHE_HOME", "/tmp/.cache",
+			"--setenv", "XDG_DATA_HOME", "/tmp/.data",
+			"--json-status-fd", "3"]
+		var inner = ["/usr/bin/bash", "--norc", "--noprofile", "-i"]
+		if (shell == "dksh") {
+			list.push(binds, "--ro-bind")
+			list.push(binds, h.dkshExe())
+			list.push(binds, "/dksh")
+			inner = ["/dksh", "-i"]
+		}
+		# A fixed wrapper sets limits, opens the status file, then replaces itself.
+		# Every value after the script is an argument, never part of the script.
+		# (bash, not sh: dash has no `ulimit -u`. If the user's hard limit is lower than
+		# the value asked for, the soft limit becomes that hard limit: tighter, never
+		# weaker, and no fork is needed to find out.)
+		var wrapper = 'ulimit -v "$1" || exit 97; ulimit -f "$2" || exit 97; ulimit -t "$3" || exit 97; ulimit -u "$4" 2>/dev/null || ulimit -S -u hard || exit 97; ulimit -c 0 || exit 97; exec 3>"$5" || exit 97; shift 5; exec "$@"'
+		var argv = [bash, "-c", wrapper, "bash", "${LIMIT_MEMORY_KB}", "${LIMIT_FILE_BLOCKS}", "${LIMIT_CPU_SECONDS}", "${tasks + self.taskHeadroom}", statusPath,
+			"timeout", "--foreground", "-s", "KILL", "${LIMIT_WALL_SECONDS}", bw]
+		argv = argv + baseArgs(binds)
+		argv = argv + ["--"] + inner
+
+		var seen = {interrupts: 0}
+		var code = null
+		var failure = null
+		trap("INT", fn(sig) { seen.interrupts += 1 })
+		var rc = null
+		try {
+			rc = h.attach(argv, statusPath)
+			code = self.exitCode(statusPath)
+		} catch (e) {
+			failure = "the lab shell could not be run: ${e.message}"
+		} finally {
+			trap("INT")
+			h.restoreTerminal(saved)
+			h.run(["rm", "-f", "--", statusPath])
+		}
+		if (failure != null) { return backend.result("error", [failure], lab, null) }
+		# Ctrl-C kills bubblewrap itself before it can record an exit code, so an
+		# interrupt with no recorded code is the learner leaving, not a failure.
+		# Without an interrupt, no recorded code means the shell never ran.
+		if (code == null && seen.interrupts > 0) { code = 130 }
+		if (code == null) { return backend.result("error", ["the sandbox did not start the shell"], lab, null) }
+		var ended = "exit"
+		if (code == 137) { ended = "killed" }
+		if (code == 130 || (seen.interrupts > 0 && code != 0)) { ended = "interrupted" }
+		return backend.result("ok", [], lab, {ended: ended, code: code})
+	}
+
+	# The exit code bubblewrap recorded for the sandboxed command, or null if the
+	# command never ran. The file is treated as untrusted text.
+	fn exitCode(statusPath) {
+		if (path.type(statusPath) != "file" || path.stat(statusPath).size > 4096) { return null }
+		var body = file.read(statusPath)
+		if (!text.isUtf8(body)) { return null }
+		var m = regex('"exit-code": ([0-9]{1,3}) \}').match(body)
+		if (m == null) { return null }
+		return int(m[1])
+	}
+	# Read-only facts about one path in the workspace, gathered by the trusted
+	# inspector inside a sandbox with the workspace bound read-only. The host never
+	# opens anything the learner controls. Anything that goes wrong is an "error"
+	# (an infrastructure problem), never a guess.
+	fn inspect(lab, request) {
+		if (!validId(lab) || !list.contains(list.keys(self.labs), lab)) {
+			return backend.result("invalid", ["unknown lab"], null, null)
+		}
+		if (type(request) != "map" || !content.safeRelPath(request["path"] orelse null)) {
+			return backend.result("invalid", ["unsafe path"], lab, null)
+		}
+		var op = request["op"] orelse null
+		if (op != "stat" && op != "read") { return backend.result("invalid", ["unknown inspect operation"], lab, null) }
+		var h = self.host
+		var bw = h.which("bwrap")
+		if (bw == null || h.which("timeout") == null) { return unavailable("bubblewrap or timeout is missing") }
+		var work = path.join(self.labDir(lab), "work")
+		if (path.type(work) != "dir") { return backend.result("error", ["the lab workspace is missing"], lab, null) }
+		var binds = ["--ro-bind", work, "/work", "--chdir", "/work",
+			"--ro-bind", h.dkshExe(), "/dksh", "--ro-bind", h.inspectorPath(), "/inspect.dksh"]
+		var argv = ["timeout", "-s", "KILL", "10", bw]
+		argv = argv + baseArgs(binds)
+		argv = argv + ["--", "/dksh", "/inspect.dksh", op, request["path"]]
+		var r = h.run(argv)
+		var fail = fn(msg) { return backend.result("error", [msg], lab, null) }
+		if (r.status != 0) { return fail("the inspection could not run") }
+		if (len(r.out) > 200000) { return fail("the inspection gave too much output") }
+		var m = null
+		try { m = json.parse(text.trim(r.out)) } catch (e) { return fail("the inspection gave an unreadable answer") }
+		if (type(m) != "map") { return fail("the inspection gave an unreadable answer") }
+		if (m["error"] != null) {
+			var why = type(m["error"]) == "string" && len(m["error"]) < 100 ? m["error"] : "inspection failed"
+			if (why == "not a regular file") { return backend.fileProblem(lab, why) }
+			if (why == "file too large to inspect") { return backend.fileProblem(lab, "file is too large to compare") }
+			if (why == "file is not readable text") { return backend.fileProblem(lab, "file is not plain text, or cannot be read") }
+			return fail(why)
+		}
+		if (op == "read") {
+			if (m["kind"] == "none") { return backend.fileProblem(lab, "not a regular file") }
+			if (type(m["content"]) != "string" || len(m["content"]) > MAX_READ) { return fail("the inspection gave an unreadable answer") }
+			return backend.result("ok", [], lab, {content: m["content"]})
+		}
+		var kind = m["kind"] orelse null
+		if (!list.contains(["none", "file", "dir", "link", "other"], kind)) { return fail("the inspection gave an unreadable answer") }
+		if (kind == "none") { return backend.result("ok", [], lab, {kind: "none"}) }
+		var perms = m["perms"] orelse null
+		var size = m["size"] orelse null
+		if (type(perms) != "string" || regex('^[0-7]{3,4}$').match(perms) == null || type(size) != "int" || size < 0) {
+			return fail("the inspection gave an unreadable answer")
+		}
+		return backend.result("ok", [], lab, {kind: kind, perms: perms, size: size})
+	}
+
+	# Put the workspace back exactly as `setup` made it. Saved progress is not
+	# touched. If writing fails the workspace is left empty and reset can be retried.
+	fn reset(lab) {
+		if (!validId(lab) || !list.contains(list.keys(self.labs), lab)) {
+			return backend.result("invalid", ["unknown lab"], null, null)
+		}
+		var entry = self.labs[lab]
+		if (!entry.setup && entry["fixtures"] == null) { return backend.result("invalid", ["this lab was never set up"], lab, null) }
+		var work = path.join(self.labDir(lab), "work")
+		if (path.type(work) != "dir") { return backend.result("error", ["the lab workspace is missing"], lab, null) }
+		self.host.run(["chmod", "-R", "u+rwX", work])
+		self.host.run(["rm", "-rf", "--", work])
+		var mk = self.host.run(["mkdir", "-m", "700", work])
+		if (mk.status != 0 || path.type(work) != "dir") {
+			entry.setup = false
+			return backend.result("error", ["could not recreate the workspace"], lab, null)
+		}
+		var failed = self.writeFixtures(work, entry.fixtures)
+		if (failed != null) {
+			entry.setup = false
+			return backend.result("error", [failed], lab, null)
+		}
+		entry.setup = true
+		return backend.result("ok", [], lab, null)
+	}
+
+	# Idempotent. Only labs this object created are touched; anything else is
+	# "not closed" and nothing on disk changes.
+	fn close(lab) {
+		if (!validId(lab) || !list.contains(list.keys(self.labs), lab)) {
+			return backend.result("ok", [], null, {closed: false})
+		}
+		var bad = self.removeLab(lab)
+		if (bad != null) { return backend.result("error", [bad], lab, null) }
+		list.remove(self.labs, lab)
+		return backend.result("ok", [], null, {closed: true})
+	}
+
+	# Remove labs whose owning process is gone. A lab whose owner is alive, has
+	# no valid marker, or cannot be judged (no /proc) is left alone and reported.
+	fn recover_orphans() {
+		var out = {recovered: [], skipped: []}
+		if (self.root == null || path.type(self.root) != "dir") { return backend.result("ok", [], null, out) }
+		var notes = []
+		for (name in file.list(self.root)) {
+			if (!validId(name)) { continue }
+			var dir = self.labDir(name)
+			if (path.type(dir) != "dir") { list.push(out.skipped, name); continue }
+			var m = self.readMarker(name)
+			if (m == null) {
+				# No marker: only an empty skeleton may be removed (rmdir cannot delete data).
+				self.host.run(["rmdir", path.join(dir, "work")])
+				self.host.run(["rmdir", dir])
+				if (path.type(dir) == null) { list.push(out.recovered, name) } else { list.push(out.skipped, name) }
+				continue
+			}
+			var now = self.host.procStart(m["pid"])
+			if (now == "unsupported" || (now != null && now == m["start"])) { list.push(out.skipped, name); continue }
+			if (self.removeLab(name) == null) { list.push(out.recovered, name) } else { list.push(out.skipped, name) }
+		}
+		if (len(out.skipped) > 0) { list.push(notes, "${len(out.skipped)} lab folder(s) were left alone (still in use, or not safe to remove)") }
+		return backend.result("ok", notes, null, out)
+	}
+}

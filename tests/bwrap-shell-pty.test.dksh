@@ -1,0 +1,189 @@
+# Real hand-off shell tests: a real bubblewrap lab on a real pseudo-terminal
+# (util-linux `script`), with a scripted "learner" typing at it. Skipped, with a
+# printed message, if bwrap or script is missing. Timing based: each case waits a
+# few seconds for the shell to start, so these take a while. Temporary folders
+# only; canaries sit outside the labs root.
+#
+# Known limit: this machine's kernel has dev.tty.legacy_tiocsti=0, so the
+# keystroke-injection test cannot prove that --new-session alone is what stops
+# TIOCSTI on kernels that still allow it.
+import "../src/bwrap" as bw
+
+const HELPER = "${sys.scriptDir()}/bwrap-shell-helper.dksh"
+const DRIVER = "${sys.scriptDir()}/pty-drive.sh"
+
+fn have() { return sys.which("bwrap") != null && sys.which("script") != null && sys.which("timeout") != null }
+
+fn runIf(f) {
+	if (!have()) { print("skipped: bwrap, script or timeout is not installed\n") } else { f() }
+}
+
+# Type `steps` ([[seconds_to_wait_after, printf_payload], ...]) at the helper on a pty.
+fn drive(root, shell, steps) {
+	var argv = [DRIVER, "3", "${sys.exe()} ${HELPER} ${root} ${shell}"]
+	for (s in steps) { list.push(argv, "${s[0]}"); list.push(argv, s[1]) }
+	list.push(argv, "1.5")
+	list.push(argv, "")
+	var r = capture(@argv)
+	return parse(r.out)
+}
+
+# Lines the helper marked with @@ become a map; FILE lines become files[name].
+fn parse(out) {
+	var m = {files: {}, raw: out}
+	for (line in text.lines(out)) {
+		var i = text.indexOf(line, "@@")
+		if (i == null) { continue }
+		var rest = text.slice(line, i + 2)
+		var parts = text.split(rest, " ")
+		var tag = parts[0]
+		var body = text.slice(rest, len(tag) + 1)
+		if (tag == "RESULT") { m["result"] = json.parse(body) }
+		else if (tag == "TTY-RESTORED") { m["restored"] = body }
+		else if (tag == "CLOSED") { m["closed"] = body }
+		else if (tag == "FILE") {
+			var sp = text.split(body, " ")
+			var name = sp[0]
+			m.files[name] = text.slice(body, len(name) + 1)
+		}
+	}
+	return m
+}
+
+fn freshRoot() { return path.join(file.tempDir(), "labs") }
+
+fn stillRunning(pattern) { return len(text.lines(capture(pgrep -f -x ${pattern}).out)) }
+
+test "a normal session: files are kept, the terminal comes back, the lab closes" {
+	runIf(fn() {
+		for (shell in ["bash", "dksh"]) {
+			var m = drive(freshRoot(), shell, [[0.8, "echo made > made.txt\\n"], [0.6, "exit\\n"]])
+			assert(m.result.status == "ok" && m.result.ended == "exit" && m.result.code == 0, "${shell}: ${json.stringify(m.result)}\n${m.raw}")
+			assert(m.restored == "yes" && m.closed == "yes", shell)
+			assert(m.files["made.txt"] == "\"made\\n\"", "${shell}: ${json.stringify(m.files)}")
+			assert(m.files["hello.txt"] == "\"hi there\\n\"")
+			# History and per-user state must not land in the workspace.
+			assert(list.keys(m.files) == ["hello.txt", "made.txt"], "${shell}: ${json.stringify(list.keys(m.files))}")
+		}
+	})
+}
+
+test "Ctrl-C ends the lab shell, the controller survives, files stay" {
+	runIf(fn() {
+		var m = drive(freshRoot(), "bash", [[0.8, "echo kept > kept.txt\\n"], [0.8, "\\003"]])
+		assert(m.result.status == "ok" && m.result.ended == "interrupted" && m.result.code == 130, "${json.stringify(m.result)}\n${m.raw}")
+		assert(m.restored == "yes" && m.closed == "yes")
+		assert(m.files["kept.txt"] == "\"kept\\n\"" && m.files["hello.txt"] != null)
+	})
+}
+
+test "Ctrl-C during a running command leaves nothing running" {
+	runIf(fn() {
+		var m = drive(freshRoot(), "bash", [[0.5, "sleep 7131\\n"], [0.8, "\\003"]])
+		assert(m.result.ended == "interrupted", "${json.stringify(m.result)}\n${m.raw}")
+		assert(stillRunning("sleep 7131") == 0 || capture(pgrep -f -x "sleep 7131").status != 0)
+		assert(m.restored == "yes")
+	})
+}
+
+test "a learner who wrecks the terminal and kills their shell does not leave it wrecked" {
+	runIf(fn() {
+		var m = drive(freshRoot(), "bash", [[0.6, "stty raw -echo\\n"], [0.6, "kill -9 $$\\n"]])
+		assert(m.result.status == "ok" && m.result.ended == "killed" && m.result.code == 137, "${json.stringify(m.result)}\n${m.raw}")
+		assert(m.restored == "yes", "terminal settings were not restored")
+	})
+}
+
+test "the lab shell sees an empty world: clean environment, limits, no network, no host files" {
+	runIf(fn() {
+		var top = file.tempDir()
+		var canary = path.join(top, "canary.txt")
+		file.write(canary, "precious")
+		var cmds = "env | cut -d= -f1 | sort > envnames.txt; ulimit -v > ulv.txt; ulimit -f > ulf.txt; ulimit -c > ulc.txt; ls / > rootls.txt; tail -n +3 /proc/net/dev | cut -d: -f1 | tr -d ' ' | grep -v -E '^(lo|sit0|tunl0|ip6tnl0|gre0|gretap0|erspan0|ip6gre0|ip_vti0)$' | wc -l > netlines.txt; cat ${canary} > leak.txt 2> leakerr.txt; ls /home /etc /stuff > hostdirs.txt 2>&1; id -u > uid.txt; exit\\n"
+		var m = drive(path.join(top, "labs"), "bash", [[1.5, cmds]])
+		assert(m.result.ended == "exit", "${json.stringify(m.result)}\n${m.raw}")
+		var names = text.lines(json.parse(m.files["envnames.txt"]))
+		for (n in names) {
+			if (n != "") { assert(list.contains(["HISTFILE", "HOME", "PATH", "PS1", "PWD", "SHLVL", "TERM", "XDG_CACHE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "_", "OLDPWD"], n), "unexpected variable ${n}") }
+		}
+		assert(json.parse(m.files["ulv.txt"]) == "2097152\n", m.files["ulv.txt"])
+		assert(json.parse(m.files["ulf.txt"]) == "65536\n", m.files["ulf.txt"])
+		assert(json.parse(m.files["ulc.txt"]) == "0\n", m.files["ulc.txt"])
+		var rootls = text.lines(json.parse(m.files["rootls.txt"]))
+		for (n in rootls) { if (n != "") { assert(list.contains(["bin", "dev", "lib", "lib64", "proc", "tmp", "usr", "work"], n), "unexpected top-level entry ${n}") } }
+		assert(text.trim(json.parse(m.files["netlines.txt"])) == "0", "real network interfaces visible: ${m.files["netlines.txt"]}")
+		assert(json.parse(m.files["leak.txt"]) == "", "the host canary was readable")
+		assert(text.contains(json.parse(m.files["leakerr.txt"]), "No such file"))
+		assert(text.contains(json.parse(m.files["hostdirs.txt"]), "No such file"))
+		assert(file.read(canary) == "precious")
+	})
+}
+
+test "background processes die with the lab and a keystroke-injection attempt fails" {
+	runIf(fn() {
+		var inject = ""
+		if (path.type("/usr/bin/python3") != null) {
+			inject = "python3 -c 'import fcntl,termios; fcntl.ioctl(0, termios.TIOCSTI, b\"X\")' 2> inject.err; echo $? > inject.rc; "
+		}
+		var m = drive(freshRoot(), "bash", [[1.0, "sleep 7132 &\\n"], [0.5, "${inject}exit\\n"]])
+		assert(m.result.ended == "exit", "${json.stringify(m.result)}\n${m.raw}")
+		sleep 0.5
+		assert(capture(pgrep -f -x "sleep 7132").status != 0, "a background process outlived the lab")
+		if (inject != "") {
+			assert(json.parse(m.files["inject.rc"]) != "0\n", "TIOCSTI injection succeeded: ${m.files["inject.err"] orelse ""}")
+		} else { print("skipped the injection part: /usr/bin/python3 is not installed\n") }
+	})
+}
+
+test "without a terminal the shell is refused and nothing starts" {
+	runIf(fn() {
+		var root = freshRoot()
+		var argv = ["sh", "-c", "exec \"$@\" < /dev/null", "sh", sys.exe(), HELPER, root, "bash"]
+		var r = capture(@argv)
+		var m = parse(r.out)
+		assert(m.result.status == "unavailable" && text.contains(m.result.why[0], "terminal"), "${json.stringify(m.result)}\n${r.out}")
+		assert(m.closed == "yes")
+	})
+}
+
+const BIN = "${sys.scriptDir()}/../bin/unixquest"
+
+# Run the real launcher on a pty in line mode (TERM=dumb) with throwaway data and
+# state folders, typing `steps` at it. Returns the screen text and the folders.
+fn menuSession(steps) {
+	var top = file.tempDir()
+	var cmd = "env XDG_DATA_HOME=${top}/data XDG_STATE_HOME=${top}/state TERM=dumb ${sys.exe()} ${BIN}"
+	var argv = [DRIVER, "2.5", cmd]
+	for (s in steps) { list.push(argv, "${s[0]}"); list.push(argv, s[1]) }
+	list.push(argv, "1.0")
+	list.push(argv, "")
+	var r = capture(@argv)
+	return {screen: r.out, data: path.join(top, "data", "unixquest"), labs: path.join(top, "state", "unixquest", "labs")}
+}
+
+test "the first lesson end to end through the real menu, real sandbox and real shell" {
+	runIf(fn() {
+		var m = menuSession([[0.8, "1\\n"], [0.8, "4\\n"], [0.8, "1\\n"], [0.8, "1\\n"], [1.8, "echo My first command > first.txt\\n"],
+			[0.6, "exit\\n"], [1.2, "2\\n"], [1.0, "4\\n"], [0.8, "5\\n"], [0.8, "8\\n"]])
+		assert(text.contains(m.screen, "Opening a bash shell inside the lab"), m.screen)
+		assert(text.contains(m.screen, "Back in unixquest. Your files are still in the lab."), m.screen)
+		assert(text.contains(m.screen, "PASS: Create a file named first.txt"), m.screen)
+		assert(text.contains(m.screen, "Lesson completed! You earned 25 XP."), m.screen)
+		var saved = json.parse(file.read(path.join(m.data, "progress.json")))
+		assert(saved.lessons["first-steps-001"].xp_awarded == 25 && saved.lessons["first-steps-001"].completions == 1)
+		assert(path.type(m.labs) != "dir" || len(file.list(m.labs)) == 0, "a lab was left behind")
+	})
+}
+
+test "after Ctrl-C the learner can go back into the same lab and finish" {
+	runIf(fn() {
+		var m = menuSession([[0.8, "1\\n"], [0.8, "4\\n"], [0.8, "1\\n"], [0.8, "1\\n"], [1.8, "echo My first command > first.txt\\n"],
+			[0.8, "\\003"], [1.2, "1\\n"], [1.8, "cat first.txt\\n"], [0.6, "exit\\n"], [1.2, "2\\n"], [1.0, "4\\n"], [0.8, "5\\n"], [0.8, "8\\n"]])
+		assert(text.contains(m.screen, "You pressed Ctrl-C, which leaves the lab shell."), m.screen)
+		assert(text.contains(m.screen, "PASS: Create a file named first.txt"), m.screen)
+		assert(text.contains(m.screen, "Lesson completed! You earned 25 XP."), m.screen)
+		var saved = json.parse(file.read(path.join(m.data, "progress.json")))
+		assert(saved.lessons["first-steps-001"].xp_awarded == 25)
+		assert(path.type(m.labs) != "dir" || len(file.list(m.labs)) == 0, "a lab was left behind")
+	})
+}

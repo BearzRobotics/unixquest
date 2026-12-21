@@ -1,0 +1,75 @@
+# Development aid: checks the example screens printed in lesson text.
+# A ```console block holds lines "$ command" followed by the exact output the
+# learner should see. Each file is run once per listed shell in a fresh
+# bubblewrap workspace built from the lesson's fixtures (commands run in
+# sequence in one shell, so `cd` carries over). Commands in these blocks are
+# first-party, single-line and must succeed. Wording of error messages varies
+# between shells and systems, so errors are shown in ```text blocks instead and
+# are NOT verified. Usage: dksh tests/verify-transcripts.dksh [lesson-id ...]
+
+import "../src/content" as content
+import "./lablib" as lab
+
+const ROOT = "${sys.scriptDir()}/../curriculum"
+
+# Returns an array of {cmd, expected} from every ```console block in a file.
+fn parseBlocks(p) {
+	var items = []
+	var inBlock = false
+	var cur = null
+	for (line in file.lines(p)) {
+		if (!inBlock) {
+			if (line == "```console") { inBlock = true ; cur = null }
+		} else if (line == "```") {
+			inBlock = false
+		} else if (text.startsWith(line, "$ ")) {
+			cur = {cmd: text.cut(line, "$ ")[1], expected: ""}
+			list.push(items, cur)
+		} else if (cur != null) {
+			cur.expected = cur.expected + line + "\n"
+		}
+	}
+	return items
+}
+
+var failures = 0
+var checked = 0
+fn check(ok, what) {
+	if (!ok) { print("FAIL ${what}\n") ; failures += 1 }
+	checked += 1
+}
+
+var wanted = args
+for (cat in file.list(ROOT)) {
+	if (path.type(path.join(ROOT, cat)) != "dir") { continue }
+	for (id in file.list(path.join(ROOT, cat))) {
+		if (len(wanted) > 0 && !list.contains(wanted, id)) { continue }
+		var dir = path.join(ROOT, cat, id)
+		var loaded = content.loadLesson(dir)
+		if (!loaded.ok) { check(false, "${id}: does not load ${loaded.errors}") ; continue }
+		var m = loaded.lesson
+		for (doc in ["lesson.md", "solution.md"]) {
+			var items = parseBlocks(path.join(dir, doc))
+			if (len(items) == 0) { continue }
+			for (shell in m.lesson.shells) {
+				var ws = lab.workspace(dir, m)
+				var script = ""
+				for (it in items) { script = script + "echo @@@\n" + it.cmd + "\n" }
+				var r = lab.runInLab(shell, script, ws)
+				var parts = text.split(r.out + "\n", "@@@\n")
+				list.remove(parts, 0)
+				check(r.status == 0, "${id}/${doc} [${shell}]: script failed (status ${r.status}): ${r.out}")
+				check(len(parts) == len(items), "${id}/${doc} [${shell}]: expected ${len(items)} command outputs, saw ${len(parts)}")
+				var i = 0
+				for (it in items) {
+					if (i < len(parts)) {
+						check(parts[i] == it.expected, "${id}/${doc} [${shell}]: `${it.cmd}` printed ${json.stringify(parts[i])}, lesson shows ${json.stringify(it.expected)}")
+					}
+					i += 1
+				}
+			}
+		}
+	}
+}
+print("${checked} checks, ${failures} failure(s)\n")
+exit(failures == 0 ? 0 : 1)

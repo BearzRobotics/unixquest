@@ -1,0 +1,8 @@
+# Helper for tests/bwrap-labs.test.dksh: creates a lab under the labs root given
+# as the first argument, prints its id, and exits WITHOUT closing it, standing in
+# for a controller that crashed. Not a product command.
+import "../src/bwrap" as bw
+var b = bw.BwrapBackend(null, args[0])
+var r = b.create({network: false, root: false})
+if (r.status != "ok") { print("FAILED ${json.stringify(r)}\n"); exit(1) }
+print("${r.lab}\n")

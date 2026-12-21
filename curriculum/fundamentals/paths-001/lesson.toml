@@ -1,0 +1,38 @@
+schema_version = 1
+
+[lesson]
+id = "paths-001"
+title = "Where am I?"
+category = "fundamentals"
+revision = 1
+difficulty = 1
+xp = 75
+estimated_minutes = 15
+shells = ["bash", "dksh"]
+prerequisites = ["terminal-001"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+
+[[fixtures]]
+source = "plan.txt"
+path = "plan.txt"
+mode = "0644"
+
+[[objectives]]
+id = "index-page"
+description = "Create projects/website/index.html."
+check = { type = "file_exists", path = "projects/website/index.html" }
+
+[[objectives]]
+id = "style-sheet"
+description = "Create projects/website/css/style.css."
+check = { type = "file_exists", path = "projects/website/css/style.css" }
+
+[[objectives]]
+id = "docs-readme"
+description = "Create projects/docs/readme.txt containing exactly the text 'Start here.' and a newline."
+check = { type = "file_contents", path = "projects/docs/readme.txt", text = "Start here.\n" }

@@ -1,0 +1,23 @@
+# Shared helpers for the development verifiers (not the product lab controller).
+# Builds a throwaway workspace from a lesson's fixtures and runs one script in
+# bubblewrap with a minimal environment; only the workspace is writable.
+
+pub fn workspace(dir, m) {
+	var ws = file.tempDir()
+	for (f in m["fixtures"] orelse []) {
+		file.mkdir(path.dir(path.join(ws, f.path)))
+		file.copy(path.join(dir, "fixtures", f.source), path.join(ws, f.path))
+		sh -c 'chmod "$1" "$2"' sh ${f.mode} ${path.join(ws, f.path)}
+	}
+	return ws
+}
+
+# Run `script` with `shell -c`; stdout and stderr share one stream, in order.
+pub fn runInLab(shell, script, ws) {
+	var opts = ["--unshare-all", "--die-with-parent", "--new-session",
+		"--ro-bind", "/usr", "/usr", "--symlink", "usr/bin", "/bin", "--symlink", "usr/lib", "/lib",
+		"--symlink", "usr/lib64", "/lib64", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp",
+		"--bind", ws, "/work", "--chdir", "/work", "--clearenv", "--setenv", "PATH", "/usr/bin:/bin",
+		"--setenv", "HOME", "/work", "--"]
+	return capture(bwrap @opts sh -c 'exec "$@" 2>&1' sh ${shell} -c ${script})
+}

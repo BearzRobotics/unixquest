@@ -1,0 +1,304 @@
+# Engine, validator and backend-contract tests using the FAKE backend only.
+# Nothing here starts a process, a sandbox or a lab. Run:
+#   dksh --test tests/engine.test.dksh
+import "../src/content" as content
+import "../src/backend" as backend
+import "../src/engine" as engine
+import "../src/validator" as validator
+import "../src/progress" as progress
+
+const LESSON_DIR = "${sys.scriptDir()}/../curriculum/fundamentals/permissions-001"
+const NOTE = "Training data: fictional access note.\n"
+
+fn manifest() { return content.loadLesson(LESSON_DIR).lesson }
+fn store() { return path.join(file.tempDir(), "unixquest") }
+
+fn start(fake, dir, shell = "bash") {
+	var s = engine.Session(fake, dir, manifest(), LESSON_DIR)
+	var r = s.prepare(shell)
+	assert(r.ok, r.message)
+	return s
+}
+
+fn statuses(res) {
+	var out = []
+	for (o in res.extra.validation.objectives) { list.push(out, o.status) }
+	return out
+}
+
+test "the bundled lesson loads for these tests" {
+	assert(content.loadLesson(LESSON_DIR).ok)
+}
+
+test "start: fixtures arrive, nothing passes yet" {
+	var fake = backend.FakeBackend()
+	var s = start(fake, store())
+	testing.eq(s.state, "ready")
+	var r = s.check()
+	assert(r.ok && !r.extra.passed)
+	testing.eq(statuses(r), ["fail", "fail", "fail"])
+	testing.eq(s.state, "ready")
+	s.close()
+}
+
+test "copy only with mode 0644 passes two of three" {
+	var fake = backend.FakeBackend()
+	var s = start(fake, store())
+	fake.simWrite(s.lab, "secret.txt", NOTE, "0644")
+	var r = s.check()
+	testing.eq(statuses(r), ["pass", "pass", "fail"])
+	assert(text.contains(r.extra.validation.objectives[2].detail, "0644"))
+	s.close()
+}
+
+test "mode 0600 completes, awards XP once and persists" {
+	var fake = backend.FakeBackend()
+	var dir = store()
+	var s = start(fake, dir)
+	fake.simWrite(s.lab, "secret.txt", NOTE, "0600")
+	var r = s.check()
+	assert(r.ok && r.extra.passed, r.message)
+	testing.eq(s.state, "completed")
+	testing.eq(r.extra.award, {awarded: true, xp: 100})
+	testing.eq(progress.xpTotal(progress.load(dir).data), 100)
+	var again = s.check()
+	testing.eq(again.extra.award, {awarded: false, xp: 0})
+	testing.eq(progress.xpTotal(progress.load(dir).data), 100)
+	s.close()
+}
+
+test "alternate correct route (different file state, same result) passes" {
+	var fake = backend.FakeBackend()
+	var s = start(fake, store())
+	fake.simWrite(s.lab, "secret.txt", NOTE, "0644")
+	fake.simChmod(s.lab, "secret.txt", "0600")
+	assert(s.check().extra.passed)
+	s.close()
+}
+
+test "wrong contents fail with a hint that does not print the answer" {
+	var fake = backend.FakeBackend()
+	var s = start(fake, store())
+	fake.simWrite(s.lab, "secret.txt", "Training data: fictional access note.", "0600")
+	var r = s.check()
+	testing.eq(statuses(r), ["pass", "fail", "pass"])
+	var d = r.extra.validation.objectives[1].detail
+	assert(text.contains(d, "final line ending"), d)
+	assert(!text.contains(d, "fictional"), d)
+	s.close()
+}
+
+test "a symbolic link is not a regular file" {
+	var fake = backend.FakeBackend()
+	var s = start(fake, store())
+	fake.simSymlink(s.lab, "secret.txt")
+	var r = s.check()
+	testing.eq(statuses(r), ["fail", "fail", "fail"])
+	assert(text.contains(r.extra.validation.objectives[0].detail, "symbolic link"))
+	s.close()
+}
+
+test "an inspection failure is an error, never a pass or completion" {
+	var fake = backend.FakeBackend()
+	var dir = store()
+	var s = start(fake, dir)
+	fake.simWrite(s.lab, "secret.txt", NOTE, "0600")
+	fake.breakNext("inspect")
+	var r = s.check()
+	assert(!r.ok)
+	testing.eq(s.state, "error")
+	testing.eq(fake.openLabs(), [])
+	assert(!progress.isCompleted(progress.load(dir).data, "permissions-001"))
+	s.close()
+	testing.eq(s.state, "disposed")
+}
+
+test "reset restores the start but never undoes saved completion" {
+	var fake = backend.FakeBackend()
+	var dir = store()
+	var s = start(fake, dir)
+	fake.simWrite(s.lab, "secret.txt", NOTE, "0600")
+	assert(s.check().extra.passed)
+	var r = s.reset()
+	assert(r.ok, r.message)
+	testing.eq(s.state, "ready")
+	testing.eq(statuses(s.check()), ["fail", "fail", "fail"])
+	assert(progress.isCompleted(progress.load(dir).data, "permissions-001"))
+	s.close()
+}
+
+test "restart: completion is retained and repeating awards nothing" {
+	var dir = store()
+	var fake = backend.FakeBackend()
+	var s = start(fake, dir)
+	fake.simWrite(s.lab, "secret.txt", NOTE, "0600")
+	assert(s.check().extra.passed)
+	s.close()
+	var fake2 = backend.FakeBackend()
+	var s2 = start(fake2, dir)
+	testing.eq(progress.status(progress.load(dir).data, manifest().lesson), "completed")
+	fake2.simWrite(s2.lab, "secret.txt", NOTE, "0600")
+	testing.eq(s2.check().extra.award, {awarded: false, xp: 0})
+	testing.eq(progress.xpTotal(progress.load(dir).data), 100)
+	s2.close()
+}
+
+test "the unavailable backend refuses to start a lab; there is no host fallback" {
+	var s = engine.Session(backend.UnavailableBackend(), store(), manifest(), LESSON_DIR)
+	var r = s.prepare("bash")
+	assert(!r.ok)
+	assert(text.contains(r.message, "no isolation backend"), r.message)
+	testing.eq(s.state, "error")
+	assert(s.close().ok)
+	testing.eq(s.state, "disposed")
+}
+
+test "failures while preparing clean up the lab" {
+	for (op in ["create", "setup"]) {
+		var fake = backend.FakeBackend()
+		fake.breakNext(op)
+		var s = engine.Session(fake, store(), manifest(), LESSON_DIR)
+		assert(!s.prepare("bash").ok, op)
+		testing.eq(s.state, "error", op)
+		testing.eq(fake.openLabs(), [], op)
+	}
+}
+
+test "reset failure cleans up" {
+	var fake = backend.FakeBackend()
+	var s = start(fake, store())
+	fake.breakNext("reset")
+	assert(!s.reset().ok)
+	testing.eq(fake.openLabs(), [])
+}
+
+test "cancel from every state disposes the lab" {
+	var fake = backend.FakeBackend()
+	var a = engine.Session(fake, store(), manifest(), LESSON_DIR)
+	assert(a.close().ok)                       # before preparing
+	var b = start(fake, store())
+	assert(b.close().ok)                       # ready
+	var c = start(fake, store())
+	fake.simWrite(c.lab, "secret.txt", NOTE, "0600")
+	c.check()
+	assert(c.close().ok)                       # completed
+	assert(c.close().ok)                       # idempotent
+	testing.eq(fake.openLabs(), [])
+}
+
+test "illegal transitions are refused, not performed" {
+	var fake = backend.FakeBackend()
+	var s = engine.Session(fake, store(), manifest(), LESSON_DIR)
+	assert(!s.practise().ok)
+	assert(!s.check().ok)
+	assert(!s.reset().ok)
+	testing.eq(s.state, "selected")
+	assert(s.prepare("bash").ok)
+	assert(!s.prepare("bash").ok)
+	testing.eq(len(fake.openLabs()), 1)
+	s.close()
+}
+
+test "a shell the lesson does not offer is refused before any lab exists" {
+	var fake = backend.FakeBackend()
+	var s = engine.Session(fake, store(), manifest(), LESSON_DIR)
+	var r = s.prepare("zsh")
+	assert(!r.ok)
+	testing.eq(fake.openLabs(), [])
+	testing.eq(s.state, "selected")
+}
+
+test "practise hands over the chosen shell and returns to ready" {
+	var fake = backend.FakeBackend()
+	var s = start(fake, store(), "dksh")
+	assert(s.practise().ok)
+	testing.eq(s.state, "ready")
+	testing.eq(fake.labs[s.lab].shell, "dksh")
+	s.close()
+}
+
+test "orphaned labs are recovered, live ones are not" {
+	var fake = backend.FakeBackend()
+	var live = start(fake, store())
+	var dead = start(fake, store())
+	fake.simCrash(dead.lab)
+	var r = engine.recoverOrphans(fake)
+	assert(r.ok)
+	testing.eq(r.recovered, [dead.lab])
+	testing.eq(fake.openLabs(), [live.lab])
+	live.close()
+}
+
+test "lab creation refuses network or root" {
+	var fake = backend.FakeBackend()
+	testing.eq(fake.create({profile: "x", network: true, root: false}).status, "invalid")
+	testing.eq(fake.create({profile: "x", network: false, root: true}).status, "invalid")
+}
+
+test "backend refuses unsafe inspect paths and unknown labs" {
+	var fake = backend.FakeBackend()
+	var lab = fake.create({profile: "x", network: false, root: false}).lab
+	testing.eq(fake.inspect(lab, {op: "stat", path: "../etc/passwd"}).status, "invalid")
+	testing.eq(fake.inspect(lab, {op: "stat", path: "/etc/passwd"}).status, "invalid")
+	testing.eq(fake.inspect("nope", {op: "stat", path: "a"}).status, "invalid")
+	testing.eq(fake.setup(lab, [{path: "../x", mode: "0644", content: ""}]).status, "invalid")
+}
+
+test "diffHint explains common mistakes without revealing the answer" {
+	testing.eq(validator.diffHint("lantern", "lantern\n"), "the file is missing its final line ending (newline)")
+	testing.eq(validator.diffHint("lantern\n\n", "lantern\n"), "the file has an extra empty line at the end")
+	testing.eq(validator.diffHint("", "lantern\n"), "the file is empty")
+	testing.eq(validator.diffHint("Lantern\n", "lantern\n"), "the letters are right but the capital letters are not")
+	testing.eq(validator.diffHint("a\nb\n", "a\nc\n"), "line 2 is different")
+	assert(text.contains(validator.diffHint("a\n", "a\nb\n"), "fewer lines"))
+	assert(text.contains(validator.diffHint("a\nb\nc\n", "a\nb\n"), "more lines"))
+}
+
+test "an unknown check type is an error, never a pass" {
+	var fake = backend.FakeBackend()
+	var lab = fake.create({profile: "x", network: false, root: false}).lab
+	fake.setup(lab, [{path: "a", mode: "0644", content: "x"}])
+	var o = {id: "x", description: "d", check: {type: "run_command", path: "a"}}
+	testing.eq(validator.checkObjective(fake, lab, o).status, "error")
+}
+
+test "an oversized or unreadable learner file is a failed answer, not an error" {
+	var fake = backend.FakeBackend()
+	var s = start(fake, store())
+	fake.simWrite(s.lab, "secret.txt", text.repeat("x", 70000), "0600")
+	var r = s.check()
+	assert(r.ok, r.message)
+	testing.eq(statuses(r), ["pass", "fail", "pass"])
+	assert(text.contains(r.extra.validation.objectives[1].detail, "too large"))
+	testing.eq(s.state, "ready")
+	fake.simWrite(s.lab, "secret.txt", NOTE, "0600")
+	assert(s.check().extra.passed)
+	s.close()
+}
+
+test "only a flagged learner-file problem is a failed answer; any other invalid is an error" {
+	var m = manifest()
+	var lab = "0123456789abcdef"
+	var object = {
+		inspect: fn(l, req) {
+			if (req.op == "stat") { return backend.result("ok", [], l, {kind: "file", perms: "0600", size: 5}) }
+			return backend.result("invalid", ["something else is wrong"], l, null)
+		}
+	}
+	var v = validator.validate(m, object, lab)
+	testing.eq(v.status, "error")
+	var flagged = {
+		inspect: fn(l, req) {
+			if (req.op == "stat") { return backend.result("ok", [], l, {kind: "file", perms: "0600", size: 5}) }
+			return backend.fileProblem(l, "file is too large to compare")
+		}
+	}
+	testing.eq(validator.validate(m, flagged, lab).status, "fail")
+	var infra = {
+		inspect: fn(l, req) {
+			if (req.op == "stat") { return backend.result("ok", [], l, {kind: "file", perms: "0600", size: 5}) }
+			return backend.result("error", ["boom"], l, null)
+		}
+	}
+	testing.eq(validator.validate(m, infra, lab).status, "error")
+}

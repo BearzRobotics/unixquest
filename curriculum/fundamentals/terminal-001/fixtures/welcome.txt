@@ -1,0 +1,11 @@
+Welcome to the training lab.
+
+This file is plain text. Programs can read it, and so can you.
+Somewhere below is a line that starts with "Secret word:".
+
+Reminder: the lab is disposable. Nothing you do here touches your
+real computer, so experiment freely.
+
+Secret word: lantern
+
+End of file.

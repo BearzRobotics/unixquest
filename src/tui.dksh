@@ -1,0 +1,291 @@
+# The interactive menu. All screens go through a small Ui object so tests can
+# script them; RealUi uses dksh's `ui` toolkit, which draws a full-screen list
+# on a terminal and falls back to plain numbered lines in a pipe, over ssh or
+# with TERM=dumb. Labels never rely on colour. Practice labs are available only
+# if the injected backend can start one; the default backend refuses, and the
+# menu says so. There is no host-shell fallback anywhere.
+
+import "./display" as display
+import "./library" as library
+import "./progress" as progress
+import "./engine" as engine
+
+# ---- the Ui interface ------------------------------------------------------
+
+pub class RealUi {
+	fn menu(items, title) { return ui.menu(items, {title: title}) }
+	fn confirm(question) { return ui.confirm(question) }
+	fn view(body, title) { ui.view(body, {title: title}) }
+	fn say(message) { print(message + "\n") }
+}
+
+# Scripted answers for tests. An answer is a label prefix (picks the first menu
+# item that starts with it), null (Escape), or a bool for confirm. Anything
+# unexpected raises, so a test cannot pass by accident.
+pub class ScriptedUi {
+	var answers = []
+	var shown = []
+	var said = []
+	var viewed = []
+
+	# A function in the list is run when its turn comes (it stands for what the
+	# learner does in the shell between two menus), then the next answer is used.
+	fn next(kind) {
+		while (true) {
+			if (len(self.answers) == 0) { error("scripted ui: out of answers at a ${kind}") }
+			var a = self.answers[0]
+			list.remove(self.answers, 0)
+			if (type(a) == "fn") { a() ; continue }
+			return a
+		}
+	}
+	fn menu(items, title) {
+		list.push(self.shown, {title: title, items: items})
+		var a = self.next("menu")
+		if (a == null) { return null }
+		var i = 0
+		for (it in items) {
+			if (text.startsWith(it, a)) { return i }
+			i += 1
+		}
+		error("scripted ui: no item starting with `${a}` in menu `${title}`: ${items}")
+	}
+	fn confirm(question) {
+		list.push(self.shown, {title: question, items: []})
+		var a = self.next("confirm")
+		if (type(a) != "bool") { error("scripted ui: expected true/false for `${question}`") }
+		return a
+	}
+	fn view(body, title) { list.push(self.viewed, {title: title, body: body}) }
+	fn say(message) { list.push(self.said, message) }
+}
+
+# ---- the application -------------------------------------------------------
+
+fn label(lib, d, id) {
+	var l = lib.lessons[id].manifest.lesson
+	var st = library.lessonStatus(lib, d, id)
+	var tag = st == "completed" ? "completed" : (st == "refresh" ? "review: lesson updated" : "new")
+	var need = library.missingPrerequisites(lib, d, id)
+	var more = len(need) > 0 && st != "completed" ? "; do first: ${text.join(need, ", ")}" : ""
+	return display.line("[${tag}] ${l.title} (${id}, ${l.xp} XP${more})")
+}
+
+pub class App {
+	var screen = null
+	var lib = null
+	var paths = []
+	var backend = null
+	var dir = null
+	var root = null
+	var data = null
+	var saveWarning = null
+
+	fn init(screen, root, backend, dir) {
+		self.screen = screen
+		self.root = root
+		self.backend = backend
+		self.dir = dir
+	}
+
+	fn reload() {
+		var l = progress.load(self.dir)
+		if (l.ok) { self.data = l.data ; self.saveWarning = null }
+		else {
+			self.data = progress.empty()
+			self.saveWarning = l.error
+		}
+	}
+
+	# Returns the exit status: 0 normal, 3 when there is nothing to teach.
+	fn run() {
+		self.lib = library.load(self.root)
+		if (self.lib.missing || len(self.lib.ids) == 0) {
+			self.screen.say("unixquest: no lessons were found under ${display.line(self.root)}.")
+			return 3
+		}
+		self.paths = library.learningPaths(self.root, self.lib).paths
+		self.reload()
+		var rec = engine.recoverOrphans(self.backend)
+		if (len(rec.recovered) > 0) { self.screen.say("Cleaned up ${len(rec.recovered)} practice lab(s) left over from an earlier run.") }
+		if (self.saveWarning != null) {
+			self.screen.say("Your progress file could not be read, so this session cannot save progress: ${display.line(self.saveWarning)}")
+			self.screen.say("The file was not changed. Fix or move it and start again.")
+		}
+		if (self.lib.problems > 0) { self.screen.say("${self.lib.problems} lesson(s) were skipped because they did not validate. Run `unixquest validate-content` to see why.") }
+		while (true) {
+			self.reload()
+			var next = library.nextLesson(self.lib, self.paths, self.data)
+			var cont = next == null ? "Continue (every lesson is completed)" : "Continue: ${display.line(self.lib.lessons[next].manifest.lesson.title)}"
+			var items = [cont, "Learning paths", "Missions (not available yet)", "Practice (not available yet)",
+				"Progress", "Reference (not available yet)", "Settings (not available yet)", "Quit"]
+			var i = self.screen.menu(items, "unixquest")
+			if (i == null || i == 7) { return 0 }
+			if (i == 0) { if (next != null) { self.lessonScreen(next) } else { self.screen.say("Every lesson is completed. Pick one from Learning paths to review it.") } }
+			else if (i == 1) { self.pathsScreen() }
+			else if (i == 4) { self.progressScreen() }
+			else { self.screen.say("${text.trim(text.cut(items[i], " (")[0])} is not available in this version.") }
+		}
+	}
+
+	fn pathsScreen() {
+		while (true) {
+			var items = []
+			for (p in self.paths) {
+				var done = 0
+				for (id in p.lessons) { if (library.lessonStatus(self.lib, self.data, id) == "completed") { done += 1 } }
+				list.push(items, display.line("${p.title} (${done} of ${len(p.lessons)} completed)"))
+			}
+			list.push(items, "Back")
+			var i = self.screen.menu(items, "Learning paths")
+			if (i == null || i == len(self.paths)) { return }
+			self.lessonsScreen(self.paths[i])
+		}
+	}
+
+	fn lessonsScreen(p) {
+		while (true) {
+			self.reload()
+			var items = []
+			for (id in p.lessons) { list.push(items, label(self.lib, self.data, id)) }
+			list.push(items, "Back")
+			var i = self.screen.menu(items, display.line(p.title))
+			if (i == null || i == len(p.lessons)) { return }
+			self.lessonScreen(p.lessons[i])
+		}
+	}
+
+	fn lessonScreen(id) {
+		var lesson = self.lib.lessons[id]
+		var l = lesson.manifest.lesson
+		var hints = library.hints(lesson)
+		var shown = 0
+		while (true) {
+			self.reload()
+			var st = library.lessonStatus(self.lib, self.data, id)
+			var title = display.line("${l.title} (${id}) - ${st == "refresh" ? "review: lesson updated" : st}")
+			var items = ["Read the lesson", "Show a hint (${shown} of ${len(hints)} shown)", "Show the solution", "Practice lab", "Back"]
+			var i = self.screen.menu(items, title)
+			if (i == null || i == 4) { return }
+			if (i == 0) { self.screen.view(display.block(library.readText(lesson, "lesson.md")), display.line(l.title)) }
+			else if (i == 1) {
+				if (len(hints) == 0) { self.screen.say("This lesson has no hints.") }
+				else if (shown >= len(hints)) { self.screen.say("That was the last hint. Try the solution if you are still stuck.") }
+				else {
+					shown += 1
+					self.screen.say("Hint ${shown} of ${len(hints)}: ${display.line(hints[shown - 1])}")
+				}
+			}
+			else if (i == 2) {
+				if (self.screen.confirm("Show the solution now? You learn more if you try the hints first.")) {
+					self.screen.view(display.block(library.readText(lesson, "solution.md")), "Solution: ${display.line(l.title)}")
+				}
+			}
+			else if (i == 3) { self.practice(lesson) }
+		}
+	}
+
+	fn chooseShell(l) {
+		if (len(l.shells) == 1) { return l.shells[0] }
+		var i = self.screen.menu(l.shells + ["Cancel"], "Which shell do you want to practise with?")
+		if (i == null || i == len(l.shells)) { return null }
+		return l.shells[i]
+	}
+
+	fn report(res) {
+		for (o in res.extra.validation.objectives) {
+			var tag = o.status == "pass" ? "PASS" : (o.status == "fail" ? "NOT YET" : "ERROR")
+			self.screen.say("  ${tag}: ${display.line(o.description)}")
+			if (o.status != "pass") { self.screen.say("         ${display.line(o.detail)}") }
+		}
+	}
+
+	# True only for the curriculum shipped next to this program. A symbolic link to
+	# it, or a copy of it, counts as "not built in": the cost is one extra prompt.
+	fn builtIn() {
+		return path.abs(self.root) == path.abs(path.join(sys.scriptDir(), "..", "curriculum"))
+	}
+
+	fn practice(lesson) {
+		var l = lesson.manifest.lesson
+		if (!self.builtIn()) {
+			self.screen.say("This lesson is not from the built-in curriculum: ${display.line(path.abs(self.root))}")
+			self.screen.say("The practice lab protects your system, but what the lab shell prints goes straight to your terminal. A lesson can include files that, when shown, change your terminal (its title, clipboard or colours). Only go on if you trust where this lesson came from.")
+			if (!self.screen.confirm("Open a practice lab for this lesson anyway?")) { return }
+		}
+		var shell = self.chooseShell(l)
+		if (shell == null) { return }
+		var s = engine.Session(self.backend, self.dir, lesson.manifest, lesson.dir)
+		defer s.close()
+		var r = s.prepare(shell)
+		if (!r.ok) {
+			self.screen.say("The practice lab cannot start: ${display.line(r.message)}")
+			self.screen.say("You can still read the lesson, use the hints and see the solution.")
+			return
+		}
+		self.screen.say("Practice lab ready (${shell}). Your files here are disposable.")
+		while (true) {
+			var items = ["Open a ${shell} shell", "Validate my work", "Reset the lab", "Leave the lab"]
+			var i = self.screen.menu(items, "Practice lab: ${display.line(l.title)}")
+			if (i == null || i == 3) {
+				if (s.state == "completed" || self.screen.confirm("Leave the lab? Anything you made in it is discarded.")) { return }
+			}
+			else if (i == 0) {
+				self.screen.say("Opening a ${shell} shell inside the lab. Type `exit` (or press Ctrl-D) to come back here.")
+				self.screen.say("In this version Ctrl-C also leaves the lab shell and returns you here. Your files are kept. There is no job control (fg, bg, Ctrl-Z).")
+				var p = s.practise()
+				if (!p.ok) { self.screen.say("The shell could not run: ${display.line(p.message)}") ; return }
+				var how = p.extra == null ? "exit" : (p.extra["ended"] orelse "exit")
+				if (how == "interrupted") { self.screen.say("You pressed Ctrl-C, which leaves the lab shell. Your files are still in the lab; open the shell again to carry on.") }
+				else if (how == "killed") { self.screen.say("The lab shell was stopped (it ran out of time or memory, or was killed). Your files are still in the lab.") }
+				else { self.screen.say("Back in unixquest. Your files are still in the lab. Choose Validate my work when you are ready.") }
+			}
+			else if (i == 1) {
+				var c = s.check()
+				if (!c.ok) {
+					if (c.extra != null) { self.report(c) }
+					self.screen.say("The check could not be completed (${display.line(c.message)}). This is not your mistake. Nothing was recorded.")
+					return
+				}
+				self.report(c)
+				if (c.extra.passed) {
+					var a = c.extra.award
+					if (!c.extra.saved) { self.screen.say("All objectives passed, but your progress could not be saved: ${display.line(c.message)}") }
+					else if (a.awarded) { self.screen.say("Lesson completed! You earned ${a.xp} XP.") }
+					else { self.screen.say("Lesson completed again. XP is awarded only once per lesson.") }
+				} else { self.screen.say("Not quite yet. Use the hints, or reset and try again.") }
+			}
+			else if (i == 2) {
+				if (self.screen.confirm("Reset the lab? The files in it go back to the start. Your saved progress is kept.")) {
+					var rr = s.reset()
+					if (!rr.ok) { self.screen.say("The lab could not be reset: ${display.line(rr.message)}") ; return }
+					self.screen.say("The lab was reset.")
+				}
+			}
+		}
+	}
+
+	fn progressScreen() {
+		while (true) {
+			self.reload()
+			var done = 0
+			var lines = []
+			for (id in self.lib.ids) {
+				var st = library.lessonStatus(self.lib, self.data, id)
+				if (st != "new") { done += 1 }
+				list.push(lines, "${st == "completed" ? "completed" : (st == "refresh" ? "review   " : "new      ")}  ${id}  ${display.line(self.lib.lessons[id].manifest.lesson.title)}")
+			}
+			var summary = "XP: ${progress.xpTotal(self.data)}\nLessons completed: ${done} of ${len(self.lib.ids)}\n\n${text.join(lines, "\n")}\n"
+			var i = self.screen.menu(["Show my progress", "Erase all progress...", "Back"], "Progress")
+			if (i == null || i == 2) { return }
+			if (i == 0) { self.screen.view(summary, "Progress") }
+			else if (i == 1) {
+				if (self.saveWarning != null) { self.screen.say("Progress cannot be changed while the progress file is unreadable.") }
+				else if (self.screen.confirm("Erase ALL progress and XP? The old file is kept as a backup. This does not touch your lessons.")) {
+					var r = progress.resetAll(self.dir, true, progress.nowStamp())
+					self.screen.say(r.ok ? "All progress was erased. A backup of the old file was kept." : "Progress could not be erased: ${display.line(r.error)}")
+				}
+			}
+		}
+	}
+}

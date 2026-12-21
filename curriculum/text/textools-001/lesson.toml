@@ -1,0 +1,38 @@
+schema_version = 1
+
+[lesson]
+id = "textools-001"
+title = "Sort, unique and count"
+category = "text"
+revision = 1
+difficulty = 2
+xp = 100
+estimated_minutes = 20
+shells = ["bash", "dksh"]
+prerequisites = ["redirection-001"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+
+[[fixtures]]
+source = "votes.txt"
+path = "votes.txt"
+mode = "0644"
+
+[[objectives]]
+id = "sorted-list"
+description = "Save all ten votes in alphabetical order in sorted.txt."
+check = { type = "file_contents", path = "sorted.txt", text = "blue\nblue\nblue\nblue\ngreen\ngreen\nred\nred\nred\nyellow\n" }
+
+[[objectives]]
+id = "each-colour-once"
+description = "Save each colour once, in alphabetical order, in colours.txt."
+check = { type = "file_contents", path = "colours.txt", text = "blue\ngreen\nred\nyellow\n" }
+
+[[objectives]]
+id = "colour-count"
+description = "Save how many different colours were voted for in count.txt."
+check = { type = "file_contents", path = "count.txt", text = "4\n" }

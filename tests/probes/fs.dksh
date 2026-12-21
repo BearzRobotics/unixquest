@@ -1,0 +1,8 @@
+# Probe: atomic rename and lock availability.
+var d = file.tempDir()
+var p = path.join(d, "a.tmp")
+file.write(p, "one")
+file.move(p, path.join(d, "a"))
+print("renamed=${exists(path.join(d, "a"))} old=${exists(p)}\n")
+print("flock=${sys.which("flock")}\n")
+print("mode=${file.read(path.join(d, "a"))}\n")

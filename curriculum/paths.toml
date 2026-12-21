@@ -1,0 +1,25 @@
+# Learning paths: the order a beginner should meet lessons in.
+# A lesson may appear in one path only. Prerequisites in each lesson.toml still
+# apply: a lesson is offered by "Continue" once its prerequisites are done.
+schema_version = 1
+
+[[paths]]
+id = "fundamentals"
+title = "Unix fundamentals"
+lessons = [
+  "first-steps-001",
+  "terminal-001",
+  "paths-001",
+  "hidden-001",
+  "quoting-001",
+  "globbing-001",
+  "redirection-001",
+  "find-001",
+  "permissions-001",
+  "permissions-002",
+]
+
+[[paths]]
+id = "text-processing"
+title = "Text processing"
+lessons = ["textools-001"]

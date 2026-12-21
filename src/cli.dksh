@@ -1,0 +1,311 @@
+# unixquest command line: argument parsing and the implemented subcommands.
+# run(args) returns {status, out, err}; it prints nothing itself, so tests can
+# call it directly. Exit statuses (ai/SPECS.md): 0 success, 1 runtime or
+# validation failure, 2 invalid usage, 3 unavailable requirement.
+
+import "./content" as content
+import "./display" as display
+import "./library" as library
+import "./version" as version
+import "./progress" as progress
+import "./backend" as backend
+import "./bwrap" as bwrap
+import "./tui" as tui
+
+const MAX_LESSONS = 5000
+
+const HELP = """unixquest - learn Unix and Linux with real commands
+
+Usage:
+  unixquest [--content DIR]
+  unixquest list [--path ID] [--content DIR]
+  unixquest progress [--content DIR]
+  unixquest validate-content [--] PATH
+  unixquest [--help | --version]
+
+With no command, unixquest opens the menu. Practice labs are not
+available in this build: no isolation backend exists yet, so lessons can
+be read, hinted and reviewed but not practised.
+
+Commands:
+  list              Show lessons and your status for each.
+  progress          Show your XP and completed lessons.
+  validate-content  Check lesson packs without running anything.
+
+Options:
+  --content DIR  Use the lessons under DIR instead of the built-in ones.
+  -h, --help     Show this help and exit.
+  --version      Show the version and exit.
+
+Progress is kept in XDG_DATA_HOME/unixquest (default
+~/.local/share/unixquest). Not yet implemented (exit 3): doctor, lesson.
+
+Exit status: 0 success, 1 failure, 2 wrong usage, 3 not available.
+"""
+
+const HELP_LIST = """unixquest list - show lessons and your status
+
+Usage:
+  unixquest list [--path ID] [--content DIR]
+
+Prints one line per lesson, in the order a beginner should take them:
+status (new, review or completed), lesson id, XP and title. A lesson
+marked review changed since you completed it; practising it again does
+not award XP twice.
+
+Options:
+  --path ID      Only the learning path with this id.
+  --content DIR  Use the lessons under DIR.
+  -h, --help     Show this help and exit.
+
+Exit status: 0 success, 1 unknown path or unreadable progress, 2 wrong
+usage, 3 no lessons found.
+"""
+
+const HELP_PROGRESS = """unixquest progress - show your progress
+
+Usage:
+  unixquest progress [--content DIR]
+
+Prints your XP, how many lessons you completed, and the status of each.
+It only reads your progress file. To erase progress use the menu.
+
+Options:
+  --content DIR  Use the lessons under DIR.
+  -h, --help     Show this help and exit.
+
+Exit status: 0 success, 1 unreadable progress, 2 wrong usage, 3 no
+lessons found.
+"""
+
+const HELP_VALIDATE = """unixquest validate-content - check lesson content
+
+Usage:
+  unixquest validate-content [--] PATH
+  unixquest validate-content --help
+
+PATH is a lesson directory (it holds lesson.toml) or a folder that holds
+lessons, directly or one level down (category/lesson). The command reads
+files only. It never runs a lesson, a fixture or a lab.
+
+Each lesson is checked against schema version 1 (docs/LESSON-FORMAT.md):
+manifest fields, safe paths, modes, objectives, required text files and
+fixtures. When PATH holds several lessons they are also checked together
+for duplicate lesson ids, unknown prerequisites and prerequisite cycles.
+A single lesson directory is checked alone; its prerequisites are not
+resolved.
+
+Options:
+  -h, --help   Show this help and exit.
+  --            End of options; PATH may then start with a dash.
+
+Output goes to standard output, one block per lesson. Text that comes
+from lesson files is shown with control characters made visible.
+
+Exit status:
+  0  every lesson is valid
+  1  a lesson or the set is invalid, PATH is missing, or no lesson found
+  2  wrong usage (missing or extra argument, unknown option)
+
+Example:
+  unixquest validate-content curriculum
+"""
+
+# Make untrusted text safe to print (see display.dksh).
+pub fn safe(s) { return display.line(s) }
+
+fn result(status, out, err) { return {status: status, out: out, err: err} }
+
+fn usageError(message) {
+	return result(2, "", "unixquest: ${message}\nTry `unixquest --help`.\n")
+}
+
+fn validateContent(rest) {
+	var paths = []
+	var endOfOptions = false
+	for (a in rest) {
+		if (!endOfOptions && (a == "-h" || a == "--help")) { return result(0, HELP_VALIDATE, "") }
+	}
+	for (a in rest) {
+		if (!endOfOptions && a == "--") { endOfOptions = true ; continue }
+		if (!endOfOptions && text.startsWith(a, "-") && a != "-") { return usageError("validate-content: unknown option ${safe(a)}") }
+		list.push(paths, a)
+	}
+	if (len(paths) == 0) { return usageError("validate-content: missing PATH") }
+	if (len(paths) > 1) { return usageError("validate-content: expected one PATH, got ${len(paths)}") }
+	var root = paths[0]
+	if (path.type(root) != "dir") {
+		return result(1, "", "unixquest: ${safe(root)} is not a directory\n")
+	}
+	var dirs = library.discover(root)
+	if (len(dirs) == 0) { return result(1, "", "unixquest: no lessons (lesson.toml) found under ${safe(root)}\n") }
+	if (len(dirs) > MAX_LESSONS) { return result(1, "", "unixquest: more than ${MAX_LESSONS} lessons under ${safe(root)}; refusing\n") }
+
+	var out = ""
+	var failed = 0
+	var good = []
+	for (d in list.sort(dirs)) {
+		var r = content.loadLesson(d)
+		var shown = safe(path.relative(d, root) == "." ? path.base(d) : path.relative(d, root))
+		if (r.ok) {
+			out = out + "ok    ${shown} (${safe(r.lesson.lesson.id)})\n"
+			list.push(good, r.lesson)
+		} else {
+			failed += 1
+			out = out + "FAIL  ${shown}\n"
+			for (e in r.errors) { out = out + "        ${safe(e)}\n" }
+		}
+	}
+	# Prerequisites are resolved only when PATH holds a set of lessons; one lesson
+	# directory on its own cannot be checked against lessons that are elsewhere.
+	var packErrors = path.type(path.join(root, "lesson.toml")) == "file" ? [] : content.validatePack(good)
+	for (e in packErrors) { out = out + "FAIL  ${safe(e)}\n" }
+	# A paths.toml index at the root of a set must name real lessons, list each
+	# once, and leave none out.
+	var idxFile = path.join(root, "paths.toml")
+	if (path.type(path.join(root, "lesson.toml")) != "file" && path.type(idxFile) == "file") {
+		var idx = null
+		var idxErrors = []
+		try { idx = toml.load(idxFile) } catch (e) { list.push(idxErrors, "paths.toml: ${e.message}") }
+		if (idx != null) { idxErrors = library.validateIndex(idx, library.load(root)) }
+		for (e in idxErrors) { out = out + "FAIL  ${safe(e)}\n" }
+		packErrors = packErrors + idxErrors
+	}
+	var total = len(dirs)
+	out = out + "${total} lesson${total == 1 ? "" : "s"} checked, ${failed} invalid"
+	out = out + (len(packErrors) > 0 ? ", ${len(packErrors)} problem${len(packErrors) == 1 ? "" : "s"} across the set" : "") + "\n"
+	return result(failed == 0 && len(packErrors) == 0 ? 0 : 1, out, "")
+}
+
+const DEFAULT_ROOT = path.clean(path.join(sys.scriptDir(), "..", "curriculum"))
+
+# Options with a value: returns {ok, opts, error}. `allowed` names the options
+# this command takes; anything else, a missing value or a stray word is a
+# usage error.
+fn parseOptions(rest, allowed) {
+	var opts = {}
+	var i = 0
+	while (i < len(rest)) {
+		var a = rest[i]
+		if (!list.contains(allowed, a)) {
+			if (text.startsWith(a, "-") && a != "-") { return {ok: false, error: "unknown option ${safe(a)}"} }
+			return {ok: false, error: "unexpected argument ${safe(a)}"}
+		}
+		if (i + 1 >= len(rest)) { return {ok: false, error: "${a} needs a value"} }
+		opts[a] = rest[i + 1]
+		i += 2
+	}
+	return {ok: true, opts: opts, error: null}
+}
+
+fn wantsHelp(rest) {
+	for (a in rest) { if (a == "-h" || a == "--help") { return true } }
+	return false
+}
+
+# Where lessons and progress are. deps is for tests: {root, dir, screen, backend, labs}.
+fn context(opts, deps) {
+	var root = opts["--content"] orelse deps["root"] orelse DEFAULT_ROOT
+	var dir = deps["dir"] orelse progress.defaultDir()
+	if (dir == null) { return {ok: false, res: result(1, "", "unixquest: cannot find a place for progress; set HOME or XDG_DATA_HOME.\n")} }
+	var lib = library.load(root)
+	if (lib.missing || len(lib.ids) == 0) {
+		return {ok: false, res: result(3, "", "unixquest: no lessons were found under ${safe(root)}.\n")}
+	}
+	return {ok: true, root: root, dir: dir, lib: lib}
+}
+
+fn readProgress(dir) {
+	var l = progress.load(dir)
+	if (!l.ok) { return {ok: false, res: result(1, "", "unixquest: your progress file cannot be read: ${safe(l.error)}\nIt was not changed. Fix or move it and try again.\n")} }
+	return {ok: true, data: l.data}
+}
+
+fn statusWord(s) { return s == "completed" ? "completed" : (s == "refresh" ? "review" : "new") }
+
+fn listCommand(rest, deps) {
+	if (wantsHelp(rest)) { return result(0, HELP_LIST, "") }
+	var po = parseOptions(rest, ["--path", "--content"])
+	if (!po.ok) { return usageError("list: ${po.error}") }
+	var c = context(po.opts, deps)
+	if (!c.ok) { return c.res }
+	var pr = readProgress(c.dir)
+	if (!pr.ok) { return pr.res }
+	var paths = library.learningPaths(c.root, c.lib).paths
+	var want = po.opts["--path"] orelse null
+	if (want != null) {
+		var ids = []
+		for (p in paths) { list.push(ids, p.id) }
+		if (!list.contains(ids, want)) {
+			return result(1, "", "unixquest: no learning path named ${safe(want)}. Available: ${text.join(ids, ", ")}\n")
+		}
+	}
+	var width = 0
+	for (id in c.lib.ids) { if (len(id) > width) { width = len(id) } }
+	var out = ""
+	for (p in paths) {
+		if (want != null && p.id != want) { continue }
+		for (id in p.lessons) {
+			var l = c.lib.lessons[id].manifest.lesson
+			var st = statusWord(library.lessonStatus(c.lib, pr.data, id))
+			out = out + "${st:-9}  ${id}${text.repeat(" ", width - len(id))}  ${l.xp:4} XP  ${safe(l.title)}\n"
+		}
+	}
+	return result(0, out, "")
+}
+
+fn progressCommand(rest, deps) {
+	if (wantsHelp(rest)) { return result(0, HELP_PROGRESS, "") }
+	var po = parseOptions(rest, ["--content"])
+	if (!po.ok) { return usageError("progress: ${po.error}") }
+	var c = context(po.opts, deps)
+	if (!c.ok) { return c.res }
+	var pr = readProgress(c.dir)
+	if (!pr.ok) { return pr.res }
+	var done = 0
+	var lines = ""
+	for (p in library.learningPaths(c.root, c.lib).paths) {
+		for (id in p.lessons) {
+			var st = library.lessonStatus(c.lib, pr.data, id)
+			if (st != "new") { done += 1 }
+			lines = lines + "${statusWord(st):-9}  ${id}  ${safe(c.lib.lessons[id].manifest.lesson.title)}\n"
+		}
+	}
+	var out = "XP: ${progress.xpTotal(pr.data)}\nLessons completed: ${done} of ${len(c.lib.ids)}\n\n" + lines
+	return result(0, out, "")
+}
+
+fn menuCommand(rest, deps) {
+	var po = parseOptions(rest, ["--content"])
+	if (!po.ok) { return usageError(po.error) }
+	var c = context(po.opts, deps)
+	if (!c.ok) { return c.res }
+	var screen = deps["screen"] orelse tui.RealUi()
+	# The real backend checks its own protections the first time a lab is asked
+	# for, and says "unavailable" (never falls back to the host) if any is missing.
+	var be = deps["backend"] orelse bwrap.BwrapBackend(null, deps["labs"] orelse null)
+	var app = tui.App(screen, c.root, be, c.dir)
+	return result(app.run(), "", "")
+}
+
+pub fn run(argv, deps = {}) {
+	if (len(argv) == 0) { return menuCommand([], deps) }
+	var first = argv[0]
+	if (first == "-h" || first == "--help") {
+		if (len(argv) > 1) { return usageError("--help takes no other arguments") }
+		return result(0, HELP, "")
+	}
+	if (first == "--version") {
+		if (len(argv) > 1) { return usageError("--version takes no other arguments") }
+		return result(0, "unixquest ${version.VERSION}\n", "")
+	}
+	if (first == "--content") { return menuCommand(argv, deps) }
+	if (first == "validate-content") { return validateContent(argv[1..]) }
+	if (first == "list") { return listCommand(argv[1..], deps) }
+	if (first == "progress") { return progressCommand(argv[1..], deps) }
+	if (list.contains(["doctor", "lesson"], first)) {
+		return result(3, "", "unixquest: `${first}` is not implemented yet.\nTry `unixquest --help`.\n")
+	}
+	if (text.startsWith(first, "-")) { return usageError("unknown option ${safe(first)}") }
+	return usageError("unknown command ${safe(first)}")
+}

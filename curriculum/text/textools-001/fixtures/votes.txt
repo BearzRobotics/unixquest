@@ -1,0 +1,10 @@
+red
+blue
+green
+blue
+red
+blue
+yellow
+green
+blue
+red

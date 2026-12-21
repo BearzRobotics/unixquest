@@ -1,0 +1,58 @@
+schema_version = 1
+
+[lesson]
+id = "find-001"
+title = "Find the missing log"
+category = "fundamentals"
+revision = 1
+difficulty = 2
+xp = 100
+estimated_minutes = 20
+shells = ["bash", "dksh"]
+prerequisites = ["paths-001"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+
+[[fixtures]]
+source = "boot.log"
+path = "var/log/system/boot.log"
+mode = "0644"
+
+[[fixtures]]
+source = "access.log"
+path = "var/log/app/web/access.log"
+mode = "0644"
+
+[[fixtures]]
+source = "incident.log"
+path = "var/log/app/web/archive/2026/incident.log"
+mode = "0644"
+
+[[fixtures]]
+source = "incident.log.bak"
+path = "var/log/app/db/incident.log.bak"
+mode = "0644"
+
+[[fixtures]]
+source = "incidents.log"
+path = "var/log/app/db/incidents.log"
+mode = "0644"
+
+[[fixtures]]
+source = "memo.txt"
+path = "var/spool/memo.txt"
+mode = "0644"
+
+[[objectives]]
+id = "copy-exists"
+description = "Create found-incident.log in the working directory."
+check = { type = "file_exists", path = "found-incident.log" }
+
+[[objectives]]
+id = "copy-contents"
+description = "Make found-incident.log a copy of the file named exactly incident.log somewhere under var/."
+check = { type = "file_contents", path = "found-incident.log", text = "Incident 4021: cache node restarted.\n" }

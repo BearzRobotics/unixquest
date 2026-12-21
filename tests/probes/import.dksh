@@ -1,0 +1,4 @@
+# Probe: relative import exposes only pub names. Expected: "hi", then an error caught.
+import "lib/m" as m
+print("${m.hi()}\n")
+try { print("${m.priv()}\n") } catch (e) { print("private-blocked\n") }

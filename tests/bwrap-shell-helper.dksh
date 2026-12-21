@@ -1,0 +1,31 @@
+# Helper for tests/bwrap-shell-pty.test.dksh. Not a product command.
+# Usage: dksh bwrap-shell-helper.dksh LABS_ROOT bash|dksh
+# Creates a lab with one fixture, hands over a shell on the terminal this process
+# has, then reports on lines starting "@@": the result, whether the terminal
+# settings came back exactly, and the files left in the workspace. Closes the lab.
+import "../src/bwrap" as bw
+
+var root = args[0]
+var shell = args[1]
+var b = bw.BwrapBackend(null, root)
+var c = b.create({network: false, root: false})
+if (c.status != "ok") { print("@@CREATE ${json.stringify(c)}\n"); exit(1) }
+var lab = c.lab
+var s = b.setup(lab, [{path: "hello.txt", mode: "0644", content: "hi there\n"}])
+if (s.status != "ok") { print("@@SETUP ${json.stringify(s)}\n"); exit(1) }
+var before = capture(stty -g).out
+var r = b.interactive(lab, shell)
+var after = capture(stty -g).out
+print("@@RESULT ${json.stringify({status: r.status, ended: r.data == null ? null : r.data.ended, code: r.data == null ? null : r.data.code, why: r.diagnostics})}\n")
+print("@@TTY-RESTORED ${before == after ? "yes" : "no"}\n")
+var work = path.join(root, lab, "work")
+for (name in file.list(work)) {
+	var p = path.join(work, name)
+	if (path.type(p) == "file" && path.stat(p).size < 2000) {
+		print("@@FILE ${name} ${json.stringify(file.read(p))}\n")
+	} else {
+		print("@@FILE ${name} (${path.type(p)})\n")
+	}
+}
+b.close(lab)
+print("@@CLOSED ${path.type(path.join(root, lab)) == null ? "yes" : "no"}\n")

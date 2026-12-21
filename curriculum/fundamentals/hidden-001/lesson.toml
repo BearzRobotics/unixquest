@@ -1,0 +1,38 @@
+schema_version = 1
+
+[lesson]
+id = "hidden-001"
+title = "Hidden files"
+category = "fundamentals"
+revision = 1
+difficulty = 1
+xp = 60
+estimated_minutes = 10
+shells = ["bash", "dksh"]
+prerequisites = ["terminal-001"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+
+[[fixtures]]
+source = "readme.txt"
+path = "readme.txt"
+mode = "0644"
+
+[[fixtures]]
+source = "backup-note"
+path = ".backup-note"
+mode = "0644"
+
+[[objectives]]
+id = "copy-exists"
+description = "Create found.txt."
+check = { type = "file_exists", path = "found.txt" }
+
+[[objectives]]
+id = "copy-contents"
+description = "Make found.txt an exact copy of the hidden note."
+check = { type = "file_contents", path = "found.txt", text = "Code word: harbor\n" }

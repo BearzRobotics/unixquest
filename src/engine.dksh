@@ -1,0 +1,161 @@
+# Lesson engine: owns the lesson state machine and the lab lifecycle.
+#
+# States: selected -> preparing -> ready <-> running, ready -> checking ->
+# (completed | ready | error), any -> closing -> disposed. The engine is the
+# only code that changes state. It talks to a backend object (see
+# docs/BACKEND-CONTRACT.md) and the progress store; it never runs a command
+# itself and never falls back to the host when the backend says "unavailable".
+
+import "./content" as content
+import "./validator" as validator
+import "./progress" as progress
+
+const MAX_FIXTURE_BYTES = 262144
+
+const ALLOWED = {
+	selected:  ["preparing", "closing"],
+	preparing: ["ready", "error", "closing"],
+	ready:     ["running", "checking", "ready", "error", "closing"],
+	running:   ["ready", "error", "closing"],
+	checking:  ["completed", "ready", "error", "closing"],
+	completed: ["ready", "checking", "error", "closing"],
+	error:     ["closing"],
+	closing:   ["disposed"],
+	disposed:  [],
+}
+
+fn reply(ok, message, extra) { return {ok: ok, message: message, extra: extra} }
+
+pub class Session {
+	var state = "selected"
+	var manifest = null
+	var lessonDir = null
+	var backend = null
+	var storeDir = null
+	var lab = null
+	var shell = null
+	var error = null
+	var saved = null
+
+	# manifest and dir come from content.loadLesson; nothing here re-reads the
+	# manifest, but fixtures are read from the pack when the lab is prepared.
+	fn init(backend, storeDir, manifest, lessonDir) {
+		self.backend = backend
+		self.storeDir = storeDir
+		self.manifest = manifest
+		self.lessonDir = lessonDir
+	}
+
+	fn go(next) {
+		if (!list.contains(ALLOWED[self.state], next)) {
+			error("illegal lesson state change: ${self.state} -> ${next}")
+		}
+		self.state = next
+	}
+
+	fn fail(message) {
+		self.error = message
+		self.cleanup()
+		self.go("error")
+		return reply(false, message, null)
+	}
+
+	fn cleanup() {
+		if (self.lab != null) {
+			self.backend.close(self.lab)
+			self.lab = null
+		}
+	}
+
+	# Build fixture records {path, mode, content} from the pack. Contents are
+	# read here; the backend never receives host paths.
+	fn fixtures() {
+		var out = []
+		for (f in self.manifest["fixtures"] orelse []) {
+			var p = path.join(self.lessonDir, "fixtures", f.source)
+			if (path.type(p) != "file" || path.stat(p).size > MAX_FIXTURE_BYTES) { return null }
+			var body = null
+			try { body = file.read(p) } catch (e) { return null }
+			if (!text.isUtf8(body)) { return null }
+			list.push(out, {path: f.path, mode: f.mode, content: body})
+		}
+		return out
+	}
+
+	fn prepare(shell) {
+		if (self.state != "selected") { return reply(false, "the lab is already prepared", null) }
+		if (!list.contains(self.manifest.lesson.shells, shell)) { return reply(false, "this lesson does not offer the shell `${shell}`", null) }
+		self.go("preparing")
+		var p = self.backend.probe()
+		if (p.status != "ok") { return self.fail(len(p.diagnostics) > 0 ? p.diagnostics[0] : "the lab backend is not available") }
+		var fx = self.fixtures()
+		if (fx == null) { return self.fail("a fixture file could not be read safely") }
+		var c = self.backend.create({profile: self.manifest.environment.profile, network: false, root: false})
+		if (c.status != "ok") { return self.fail(len(c.diagnostics) > 0 ? c.diagnostics[0] : "the lab could not be created") }
+		self.lab = c.lab
+		var s = self.backend.setup(self.lab, fx)
+		if (s.status != "ok") { return self.fail(len(s.diagnostics) > 0 ? s.diagnostics[0] : "the lab could not be set up") }
+		self.shell = shell
+		self.go("ready")
+		return reply(true, "the lab is ready", null)
+	}
+
+	# Hand the learner the shell. Returns when the shell session ends.
+	fn practise() {
+		if (self.state != "ready") { return reply(false, "the lab is not ready", null) }
+		self.go("running")
+		var r = self.backend.interactive(self.lab, self.shell)
+		if (r.status != "ok") { return self.fail(len(r.diagnostics) > 0 ? r.diagnostics[0] : "the shell could not start") }
+		self.go("ready")
+		return reply(true, "back from the shell", r.data)
+	}
+
+	# Validate and, only on a full pass, record completion. XP is awarded once.
+	fn check() {
+		if (self.state != "ready" && self.state != "completed") { return reply(false, "the lab is not ready to check", null) }
+		var before = self.state
+		self.go("checking")
+		var v = validator.validate(self.manifest, self.backend, self.lab)
+		if (v.status == "error") {
+			self.error = "a check could not be performed"
+			self.cleanup()
+			self.go("error")
+			return reply(false, self.error, {validation: v})
+		}
+		if (v.status == "fail") {
+			self.go("ready")
+			return reply(true, "not yet", {validation: v, passed: false})
+		}
+		var now = progress.nowStamp()
+		var u = progress.update(self.storeDir, fn(d) { return progress.recordCompletion(d, self.manifest.lesson, v.passed, now) })
+		self.go("completed")
+		self.saved = u.ok
+		return reply(true, u.ok ? "all objectives passed" : "all objectives passed, but progress could not be saved: ${u.error}",
+			{validation: v, passed: true, saved: u.ok, award: u.ok ? u.value : null})
+	}
+
+	# Return the lab to its starting state. Saved completion is never touched.
+	fn reset() {
+		if (self.state != "ready" && self.state != "completed") { return reply(false, "the lab cannot be reset now", null) }
+		var r = self.backend.reset(self.lab)
+		if (r.status != "ok") { return self.fail(len(r.diagnostics) > 0 ? r.diagnostics[0] : "the lab could not be reset") }
+		self.go("ready")
+		return reply(true, "the lab was reset", null)
+	}
+
+	# Safe in every state and idempotent: always disposes the lab.
+	fn close() {
+		if (self.state == "disposed") { return reply(true, "already closed", null) }
+		if (self.state != "closing") { self.go("closing") }
+		self.cleanup()
+		self.go("disposed")
+		return reply(true, "the lab was closed", null)
+	}
+}
+
+# Dispose labs a crashed run left behind. Safe to call at start-up.
+pub fn recoverOrphans(backend) {
+	var r = backend.recover_orphans()
+	if (r.status != "ok") { return {ok: false, recovered: [], message: len(r.diagnostics) > 0 ? r.diagnostics[0] : "orphan recovery failed"} }
+	return {ok: true, recovered: r.data.recovered, message: ""}
+}

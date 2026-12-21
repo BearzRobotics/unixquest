@@ -1,0 +1,33 @@
+schema_version = 1
+
+[lesson]
+id = "quoting-001"
+title = "Spaces in file names"
+category = "fundamentals"
+revision = 1
+difficulty = 2
+xp = 75
+estimated_minutes = 15
+shells = ["bash", "dksh"]
+prerequisites = ["terminal-001"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+
+[[fixtures]]
+source = "meeting-notes"
+path = "meeting notes.txt"
+mode = "0644"
+
+[[objectives]]
+id = "copy-exists"
+description = "Create a file named 'meeting notes backup.txt'."
+check = { type = "file_exists", path = "meeting notes backup.txt" }
+
+[[objectives]]
+id = "copy-contents"
+description = "Make the new file an exact copy of 'meeting notes.txt'."
+check = { type = "file_contents", path = "meeting notes backup.txt", text = "Agenda: review the plan.\n" }

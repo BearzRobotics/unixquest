@@ -1,0 +1,129 @@
+# Library tests: discovery, loading, learning-path index, ordering, hints.
+# Run: dksh --test tests/library.test.dksh   (temp copies only)
+import "../src/library" as library
+import "../src/progress" as progress
+
+const CURRICULUM = "${sys.scriptDir()}/../curriculum"
+
+# Copy chosen shipped lessons into a fresh content root: ids like "fundamentals/paths-001".
+fn pack(ids) {
+	var root = file.tempDir()
+	for (id in ids) {
+		var src = "${CURRICULUM}/${id}"
+		var dst = path.join(root, id)
+		file.mkdir(path.join(dst, "fixtures"))
+		for (n in file.list(src)) {
+			if (path.type(path.join(src, n)) == "file") { file.copy(path.join(src, n), dst) }
+		}
+		if (path.type(path.join(src, "fixtures")) == "dir") {
+			for (n in file.list(path.join(src, "fixtures"))) { file.copy(path.join(src, "fixtures", n), path.join(dst, "fixtures")) }
+		}
+	}
+	return root
+}
+
+fn done(d, id, rev = 1) { progress.recordCompletion(d, {id: id, revision: rev, xp: 10}, ["x"], "2026-03-01T10:00:00Z") }
+
+test "discover handles a lesson, a category folder, a flat folder, and ignores links" {
+	testing.eq(len(library.discover("${CURRICULUM}/fundamentals/paths-001")), 1)
+	assert(len(library.discover(CURRICULUM)) >= 11)
+	var root = pack(["fundamentals/paths-001"])
+	sh -c 'ln -s "$1" "$2"' sh ${path.join(root, "fundamentals", "paths-001")} ${path.join(root, "fundamentals", "alias")}
+	testing.eq(len(library.discover(root)), 1)
+}
+
+test "load keeps valid lessons and counts the rest as problems" {
+	var root = pack(["fundamentals/paths-001", "fundamentals/terminal-001"])
+	file.remove(path.join(root, "fundamentals", "terminal-001", "hints.md"))
+	var lib = library.load(root)
+	testing.eq(lib.ids, ["paths-001"])
+	testing.eq(lib.problems, 1)
+	assert(library.load("/nonexistent-unixquest").missing)
+}
+
+test "the shipped index is valid and covers every lesson" {
+	var lib = library.load(CURRICULUM)
+	var lp = library.learningPaths(CURRICULUM, lib)
+	testing.eq(lp.source, "index")
+	testing.eq(lp.problems, [])
+	var n = 0
+	for (p in lp.paths) { n += len(p.lessons) }
+	testing.eq(n, len(lib.ids))
+}
+
+test "index mistakes are reported, and the library falls back to categories" {
+	var root = pack(["fundamentals/paths-001", "fundamentals/terminal-001"])
+	var lib = library.load(root)
+	var good = {schema_version: 1, paths: [{id: "a", title: "A", lessons: ["terminal-001", "paths-001"]}]}
+	testing.eq(library.validateIndex(good, lib), [])
+	var cases = {
+		"unknown lesson": {schema_version: 1, paths: [{id: "a", title: "A", lessons: ["terminal-001", "paths-001", "ghost-001"]}]},
+		"unlisted lesson": {schema_version: 1, paths: [{id: "a", title: "A", lessons: ["terminal-001"]}]},
+		"duplicate lesson": {schema_version: 1, paths: [{id: "a", title: "A", lessons: ["terminal-001", "paths-001"]}, {id: "b", title: "B", lessons: ["paths-001"]}]},
+		"duplicate path id": {schema_version: 1, paths: [{id: "a", title: "A", lessons: ["terminal-001"]}, {id: "a", title: "B", lessons: ["paths-001"]}]},
+		"bad schema": {schema_version: 2, paths: [{id: "a", title: "A", lessons: ["terminal-001", "paths-001"]}]},
+		"unknown field": {schema_version: 1, extra: 1, paths: [{id: "a", title: "A", lessons: ["terminal-001", "paths-001"]}]},
+		"bad id": {schema_version: 1, paths: [{id: "Bad Id", title: "A", lessons: ["terminal-001", "paths-001"]}]},
+		"no title": {schema_version: 1, paths: [{id: "a", lessons: ["terminal-001", "paths-001"]}]},
+		"empty paths": {schema_version: 1, paths: []},
+	}
+	for (name in list.keys(cases)) { assert(len(library.validateIndex(cases[name], lib)) > 0, name) }
+	assert(len(library.validateIndex([1], lib)) > 0)
+	file.write(path.join(root, "paths.toml"), 'schema_version = 1\n[[paths]]\nid = "a"\ntitle = "A"\nlessons = ["ghost-001"]\n')
+	var lp = library.learningPaths(root, lib)
+	testing.eq(lp.source, "categories")
+	assert(len(lp.problems) > 0)
+	testing.eq(lp.paths[0].lessons, ["terminal-001", "paths-001"])
+	file.write(path.join(root, "paths.toml"), "not toml = = =")
+	testing.eq(library.learningPaths(root, lib).source, "categories")
+}
+
+test "category fallback orders by prerequisites, then id" {
+	var root = pack(["fundamentals/paths-001", "fundamentals/terminal-001", "fundamentals/first-steps-001", "fundamentals/hidden-001"])
+	var lp = library.learningPaths(root, library.load(root))
+	testing.eq(lp.paths[0].lessons, ["first-steps-001", "terminal-001", "hidden-001", "paths-001"])
+}
+
+test "a prerequisite cycle does not hang the ordering" {
+	var root = pack(["fundamentals/paths-001", "fundamentals/terminal-001"])
+	var f = path.join(root, "fundamentals", "terminal-001", "lesson.toml")
+	file.write(f, text.replace(file.read(f), "prerequisites = [\"first-steps-001\"]", "prerequisites = [\"paths-001\"]"))
+	var lp = library.learningPaths(root, library.load(root))
+	testing.eq(len(lp.paths[0].lessons), 2)
+}
+
+test "status, missing prerequisites and the next lesson follow progress" {
+	var lib = library.load(CURRICULUM)
+	var lp = library.learningPaths(CURRICULUM, lib).paths
+	var d = progress.empty()
+	testing.eq(library.nextLesson(lib, lp, d), "first-steps-001")
+	testing.eq(library.missingPrerequisites(lib, d, "terminal-001"), ["first-steps-001"])
+	done(d, "first-steps-001")
+	testing.eq(library.nextLesson(lib, lp, d), "terminal-001")
+	testing.eq(library.lessonStatus(lib, d, "first-steps-001"), "completed")
+	testing.eq(library.lessonStatus(lib, d, "terminal-001"), "new")
+	for (id in lib.ids) { done(d, id) }
+	testing.eq(library.nextLesson(lib, lp, d), null)
+}
+
+test "a lesson whose prerequisite is unfinished is skipped by Continue" {
+	var lib = library.load(CURRICULUM)
+	var lp = library.learningPaths(CURRICULUM, lib).paths
+	var d = progress.empty()
+	done(d, "terminal-001")
+	testing.eq(library.nextLesson(lib, lp, d), "first-steps-001")
+}
+
+test "hints are split on numbers and joined across wrapped lines" {
+	var root = pack(["fundamentals/paths-001"])
+	var lesson = library.load(root).lessons["paths-001"]
+	file.write(path.join(lesson.dir, "hints.md"), "# Hints\n\n1. First hint\n   continues here.\n2. Second.\n10. Tenth.\n")
+	testing.eq(library.hints(lesson), ["First hint continues here.", "Second.", "Tenth."])
+	file.remove(path.join(lesson.dir, "hints.md"))
+	testing.eq(library.hints(lesson), [])
+}
+
+test "every shipped lesson has at least three hints" {
+	var lib = library.load(CURRICULUM)
+	for (id in lib.ids) { assert(len(library.hints(lib.lessons[id])) >= 3, id) }
+}

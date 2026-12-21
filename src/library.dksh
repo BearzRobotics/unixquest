@@ -1,0 +1,179 @@
+# The lesson library: which valid lessons exist under a content root, in what
+# order a learner should meet them, and which one comes next. Reads files only.
+
+import "./content" as content
+import "./progress" as progress
+
+const MAX_LESSONS = 5000
+const SLUG = regex('^[a-z0-9]+(-[a-z0-9]+)*$')
+
+# Lesson directories under `root`: itself, its children, or its grandchildren.
+# Symbolic links to directories are not followed.
+pub fn discover(root) {
+	if (path.type(path.join(root, "lesson.toml")) == "file") { return [root] }
+	var found = []
+	for (a in file.list(root)) {
+		var pa = path.join(root, a)
+		if (path.type(pa) != "dir") { continue }
+		if (path.type(path.join(pa, "lesson.toml")) == "file") { list.push(found, pa) ; continue }
+		for (b in file.list(pa)) {
+			var pb = path.join(pa, b)
+			if (path.type(pb) == "dir" && path.type(path.join(pb, "lesson.toml")) == "file") { list.push(found, pb) }
+		}
+		if (len(found) > MAX_LESSONS) { break }
+	}
+	return found
+}
+
+# Load every lesson that validates. Invalid lessons are counted, not shown.
+# Returns {lessons: {id: {id, dir, category, manifest}}, ids: [sorted], problems: n}.
+pub fn load(root) {
+	var lessons = {}
+	var problems = 0
+	if (path.type(root) != "dir") { return {lessons: {}, ids: [], problems: 0, missing: true} }
+	for (d in list.sort(discover(root))) {
+		var r = content.loadLesson(d)
+		if (!r.ok) { problems += 1 ; continue }
+		var id = r.lesson.lesson.id
+		if (list.contains(list.keys(lessons), id)) { problems += 1 ; continue }
+		lessons[id] = {id: id, dir: d, category: r.lesson.lesson.category, manifest: r.lesson}
+	}
+	return {lessons: lessons, ids: list.sort(list.keys(lessons)), problems: problems, missing: false}
+}
+
+# Problems in a paths index document `idx` against the loaded library.
+pub fn validateIndex(idx, lib) {
+	var errs = []
+	if (type(idx) != "map") { return ["paths.toml: must be a table"] }
+	for (k in list.keys(idx)) {
+		if (k != "schema_version" && k != "paths") { list.push(errs, "paths.toml: unknown field `${k}`") }
+	}
+	var sv = idx["schema_version"] orelse null
+	if (sv != 1) { list.push(errs, "paths.toml: schema_version must be 1") }
+	var ps = idx["paths"] orelse null
+	if (type(ps) != "array" || len(ps) == 0) { list.push(errs, "paths.toml: paths must be a nonempty array of tables") ; return errs }
+	var seenPath = []
+	var seenLesson = []
+	var i = 0
+	for (p in ps) {
+		var where = "paths[${i}]"
+		i += 1
+		if (type(p) != "map") { list.push(errs, "${where}: must be a table") ; continue }
+		for (k in list.keys(p)) {
+			if (k != "id" && k != "title" && k != "lessons") { list.push(errs, "${where}: unknown field `${k}`") }
+		}
+		var pid = p["id"] orelse null
+		if (type(pid) != "string" || !SLUG.test(pid)) { list.push(errs, "${where}.id: must be a lowercase slug") }
+		else if (list.contains(seenPath, pid)) { list.push(errs, "${where}.id: duplicate path id `${pid}`") }
+		else { list.push(seenPath, pid) }
+		if (type(p["title"] orelse null) != "string" || p.title == "") { list.push(errs, "${where}.title: must be a nonempty string") }
+		var ls = p["lessons"] orelse null
+		if (type(ls) != "array" || len(ls) == 0) { list.push(errs, "${where}.lessons: must be a nonempty list") ; continue }
+		for (id in ls) {
+			if (type(id) != "string" || !list.contains(list.keys(lib.lessons), id)) { list.push(errs, "${where}.lessons: unknown lesson `${id}`") }
+			else if (list.contains(seenLesson, id)) { list.push(errs, "${where}.lessons: lesson `${id}` is in more than one place") }
+			else { list.push(seenLesson, id) }
+		}
+	}
+	for (id in lib.ids) {
+		if (!list.contains(seenLesson, id)) { list.push(errs, "paths.toml: lesson `${id}` is in no learning path") }
+	}
+	return errs
+}
+
+# Order lessons so every prerequisite comes first; ties broken by id.
+fn topological(ids, lib) {
+	var done = []
+	var out = []
+	while (len(out) < len(ids)) {
+		var progressMade = false
+		for (id in ids) {
+			if (list.contains(done, id)) { continue }
+			var ready = true
+			for (p in lib.lessons[id].manifest.lesson.prerequisites) {
+				if (list.contains(ids, p) && !list.contains(done, p)) { ready = false }
+			}
+			if (ready) { list.push(done, id) ; list.push(out, id) ; progressMade = true ; break }
+		}
+		if (!progressMade) {
+			# a prerequisite cycle (validate-content reports it): list the rest by id
+			var rest = []
+			for (id in ids) { if (!list.contains(done, id)) { list.push(rest, id) } }
+			return out + list.sort(rest)
+		}
+	}
+	return out
+}
+
+# Learning paths in order: [{id, title, lessons: [ids]}]. An index file
+# `paths.toml` in the content root decides; if absent or invalid, each
+# category becomes a path with lessons in prerequisite order.
+# Returns {paths, source: "index" | "categories", problems: [..]}.
+pub fn learningPaths(root, lib) {
+	var idxFile = path.join(root, "paths.toml")
+	var problems = []
+	if (path.type(idxFile) == "file") {
+		var idx = null
+		try { idx = toml.load(idxFile) } catch (e) { list.push(problems, "paths.toml: ${e.message}") }
+		if (idx != null) {
+			var errs = validateIndex(idx, lib)
+			if (len(errs) == 0) { return {paths: idx.paths, source: "index", problems: []} }
+			problems = errs
+		}
+	}
+	var cats = {}
+	for (id in lib.ids) {
+		var c = lib.lessons[id].category
+		if (!list.contains(list.keys(cats), c)) { cats[c] = [] }
+		list.push(cats[c], id)
+	}
+	var out = []
+	for (c in list.sort(list.keys(cats))) {
+		list.push(out, {id: c, title: text.title(c), lessons: topological(cats[c], lib)})
+	}
+	return {paths: out, source: "categories", problems: problems}
+}
+
+# "completed", "refresh" or "new" for a lesson id in a progress document.
+pub fn lessonStatus(lib, d, id) { return progress.status(d, lib.lessons[id].manifest.lesson) }
+
+# Prerequisites of `id` that the learner has not completed.
+pub fn missingPrerequisites(lib, d, id) {
+	var out = []
+	for (p in lib.lessons[id].manifest.lesson.prerequisites) {
+		if (!progress.isCompleted(d, p)) { list.push(out, p) }
+	}
+	return out
+}
+
+# The lesson "Continue" should open: the first, in path order, that is not
+# completed and whose prerequisites are done. null when nothing is left.
+pub fn nextLesson(lib, paths, d) {
+	for (p in paths) {
+		for (id in p.lessons) {
+			if (lessonStatus(lib, d, id) == "completed") { continue }
+			if (len(missingPrerequisites(lib, d, id)) == 0) { return id }
+		}
+	}
+	return null
+}
+
+# The numbered hints of a lesson, strongest last: ["first hint", ...]. A hint
+# starts at a line "N. " and runs to the next one; the text is returned as is
+# (callers must make it safe to display).
+pub fn hints(lesson) {
+	var out = []
+	var p = path.join(lesson.dir, "hints.md")
+	if (path.type(p) != "file") { return out }
+	for (line in file.lines(p)) {
+		if (regex('^[0-9]+\. ').test(line)) { list.push(out, text.cut(line, ". ")[1]) }
+		else if (len(out) > 0 && text.trim(line) != "" && !text.startsWith(line, "#")) { out[len(out) - 1] = out[len(out) - 1] + " " + text.trim(line) }
+	}
+	return out
+}
+
+pub fn readText(lesson, name) {
+	var p = path.join(lesson.dir, name)
+	if (path.type(p) != "file") { return "" }
+	try { return file.read(p) } catch (e) { return "" }
+}

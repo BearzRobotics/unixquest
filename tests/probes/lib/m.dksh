@@ -1,0 +1,2 @@
+pub fn hi() { return "hi" }
+fn priv() { return 1 }

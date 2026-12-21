@@ -1,0 +1,305 @@
+# Command-line tests. Run: dksh --test tests/cli.test.dksh
+# Uses temp directories only; no lab, backend or host command from lesson
+# content is executed.
+import "../src/cli" as app
+import "../src/version" as version
+import "../src/tui" as tui
+import "../src/progress" as progress
+
+const BIN = "${sys.scriptDir()}/../bin/unixquest"
+const CURRICULUM = "${sys.scriptDir()}/../curriculum"
+const LESSON = "${sys.scriptDir()}/../curriculum/fundamentals/permissions-001"
+
+fn lessonCopy(into) {
+	var l = path.join(into, "lesson")
+	file.mkdir(path.join(l, "fixtures"))
+	for (n in ["lesson.toml", "lesson.md", "hints.md", "solution.md"]) { file.copy(path.join(LESSON, n), l) }
+	file.copy(path.join(LESSON, "fixtures", "note.txt"), path.join(l, "fixtures"))
+	return l
+}
+
+fn deps(answers = ["Quit"], dir = null) {
+	var screen = tui.ScriptedUi()
+	screen.answers = answers
+	return {screen: screen, dir: dir orelse path.join(file.tempDir(), "uq"), root: CURRICULUM}
+}
+
+fn withProgress(ids) {
+	var dir = path.join(file.tempDir(), "uq")
+	for (id in ids) {
+		progress.update(dir, fn(d) { return progress.recordCompletion(d, {id: id, revision: 1, xp: 10}, ["x"], "2026-03-01T10:00:00Z") })
+	}
+	return dir
+}
+
+test "no arguments opens the menu; quitting is status 0" {
+	var d = deps()
+	var r = app.run([], d)
+	testing.eq(r.status, 0)
+	testing.eq(d.screen.shown[0].title, "unixquest")
+}
+
+test "--content DIR with no command also opens the menu, on that content" {
+	var d = deps()
+	list.remove(d, "root")
+	var r = app.run(["--content", CURRICULUM], d)
+	testing.eq(r.status, 0)
+	assert(text.contains(d.screen.shown[0].items[0], "Your first command"))
+	testing.eq(app.run(["--content"], deps()).status, 2)
+}
+
+test "the menu reports missing content with status 3" {
+	var d = deps()
+	var r = app.run(["--content", "/nonexistent-unixquest"], d)
+	testing.eq(r.status, 3)
+	assert(text.contains(r.err, "no lessons were found"), r.err)
+}
+
+test "-h and --help agree, print usage, status 0, no escape codes" {
+	var a = app.run(["-h"])
+	var b = app.run(["--help"])
+	testing.eq(a.status, 0)
+	testing.eq(a, b)
+	assert(text.contains(a.out, "Usage:"))
+	assert(text.contains(a.out, "Exit status:"))
+	assert(!text.contains(a.out, text.chr(27)))
+	for (line in text.lines(a.out)) { assert(len(line) <= 72, "line too long: ${line}") }
+}
+
+test "validate-content -h and --help agree" {
+	var a = app.run(["validate-content", "-h"])
+	var b = app.run(["validate-content", "--help"])
+	testing.eq(a.status, 0)
+	testing.eq(a, b)
+	assert(text.contains(a.out, "unixquest validate-content PATH") || text.contains(a.out, "validate-content [--] PATH"))
+	for (line in text.lines(a.out)) { assert(len(line) <= 72, "line too long: ${line}") }
+}
+
+test "help does no work even with a bad path next to it" {
+	var r = app.run(["validate-content", "/nonexistent-unixquest", "--help"])
+	testing.eq(r.status, 0)
+}
+
+test "--version reports the real version" {
+	var r = app.run(["--version"])
+	testing.eq(r.status, 0)
+	testing.eq(r.out, "unixquest ${version.VERSION}\n")
+	testing.eq(app.run(["--version", "x"]).status, 2)
+}
+
+test "usage errors have status 2 and name the problem" {
+	for (argv in [["--bogus"], ["bogus"], ["validate-content"], ["validate-content", "a", "b"], ["validate-content", "--nope", "x"], ["--help", "x"], ["list", "--path"], ["list", "--nope"], ["list", "stray"], ["progress", "stray"], ["progress", "--path", "x"]]) {
+		var r = app.run(argv, deps())
+		testing.eq(r.status, 2, "${argv}")
+		assert(r.err != "" && r.out == "", "${argv}")
+	}
+}
+
+test "planned commands are reported as unavailable, status 3" {
+	for (c in ["doctor", "lesson"]) {
+		var r = app.run([c])
+		testing.eq(r.status, 3, c)
+		assert(text.contains(r.err, "not implemented"), c)
+	}
+}
+
+test "the shipped curriculum validates" {
+	var r = app.run(["validate-content", CURRICULUM])
+	testing.eq(r.status, 0, r.out)
+	assert(text.contains(r.out, "0 invalid"), r.out)
+}
+
+test "a single valid lesson passes alone, without resolving prerequisites" {
+	var r = app.run(["validate-content", "${CURRICULUM}/text/textools-001"])
+	testing.eq(r.status, 0, r.out)
+}
+
+test "a set with a missing prerequisite fails" {
+	var d = file.tempDir()
+	var l = lessonCopy(d)
+	var m = toml.load(path.join(l, "lesson.toml"))
+	m.lesson.prerequisites = ["ghost-001"]
+	toml.save(path.join(l, "lesson.toml"), m)
+	var l2 = lessonCopy(file.tempDir())
+	# two lessons under one root, one with an unknown prerequisite
+	var root = file.tempDir()
+	file.move(l, path.join(root, "a"))
+	var m2 = toml.load(path.join(l2, "lesson.toml"))
+	m2.lesson.id = "other-001"
+	toml.save(path.join(l2, "lesson.toml"), m2)
+	file.move(l2, path.join(root, "b"))
+	var r = app.run(["validate-content", root])
+	testing.eq(r.status, 1, r.out)
+	assert(text.contains(r.out, "unknown lesson `ghost-001`"), r.out)
+}
+
+test "an invalid lesson fails with status 1 and a reason" {
+	var d = file.tempDir()
+	var l = lessonCopy(d)
+	file.remove(path.join(l, "hints.md"))
+	var r = app.run(["validate-content", l])
+	testing.eq(r.status, 1)
+	assert(text.contains(r.out, "FAIL"), r.out)
+	assert(text.contains(r.out, "hints.md"), r.out)
+}
+
+test "missing path, a file, and an empty directory fail with status 1" {
+	testing.eq(app.run(["validate-content", "/nonexistent-unixquest"]).status, 1)
+	testing.eq(app.run(["validate-content", "${LESSON}/lesson.toml"]).status, 1)
+	testing.eq(app.run(["validate-content", file.tempDir()]).status, 1)
+}
+
+test "a path that starts with a dash works after --" {
+	var d = file.tempDir()
+	var l = lessonCopy(d)
+	var odd = path.join(d, "-odd")
+	file.move(l, odd)
+	testing.eq(app.run(["validate-content", odd]).status, 0)
+	# relative form that really begins with a dash
+	var r = subshell { cd ${d} ; return app.run(["validate-content", "--", "-odd"]) }
+	testing.eq(r.status, 0, r.out)
+	var r2 = subshell { cd ${d} ; return app.run(["validate-content", "-odd"]) }
+	testing.eq(r2.status, 2)
+}
+
+test "hostile text from a lesson is shown with control characters made visible" {
+	var d = file.tempDir()
+	var l = lessonCopy(d)
+	var m = file.read(path.join(l, "lesson.toml"))
+	# appended to the last [[objectives]] table, so the unknown key shows up in an error
+	file.write(path.join(l, "lesson.toml"), m + text.chr(10) + '"bad\u001b[31mkey" = 1' + text.chr(10))
+	var r = app.run(["validate-content", l])
+	testing.eq(r.status, 1)
+	assert(!text.contains(r.out, text.chr(27)), "raw ESC leaked")
+	assert(text.contains(r.out, "\\x1b"), r.out)
+}
+
+test "safe() handles controls, DEL, C1 and non-UTF-8" {
+	testing.eq(app.safe("a\tb"), "a\\x09b")
+	testing.eq(app.safe(text.chr(127)), "\\x7f")
+	testing.eq(app.safe(text.chr(155)), "\\x9b")
+	testing.eq(app.safe("plain ファイル"), "plain ファイル")
+}
+
+test "the launcher runs end to end with the right statuses" {
+	var ok = capture(${sys.exe()} ${BIN} --version)
+	testing.eq(ok.status, 0)
+	testing.eq(ok.out, "unixquest ${version.VERSION}")
+	var bad = capture(${sys.exe()} ${BIN} nonsense)
+	testing.eq(bad.status, 2)
+	assert(text.contains(bad.err, "unknown command"))
+	var good = capture(${sys.exe()} ${BIN} validate-content ${CURRICULUM})
+	testing.eq(good.status, 0)
+	var other = subshell { cd /tmp ; return capture(${sys.exe()} ${BIN} --help) }
+	testing.eq(other.status, 0)
+}
+
+test "symbolic links to lesson directories are not followed" {
+	var d = file.tempDir()
+	var l = lessonCopy(d)
+	var root = file.tempDir()
+	sh -c 'ln -s "$1" "$2"' sh ${l} ${path.join(root, "linked")}
+	var r = app.run(["validate-content", root])
+	testing.eq(r.status, 1, r.out)
+	assert(text.contains(r.err, "no lessons"), r.err)
+}
+
+test "list shows every lesson in learning-path order with status words" {
+	var r = app.run(["list"], deps())
+	testing.eq(r.status, 0)
+	var lines = text.lines(r.out)
+	testing.eq(len(lines), 11)
+	assert(text.startsWith(lines[0], "new        first-steps-001"), lines[0])
+	assert(text.contains(lines[0], "25 XP  Your first command"), lines[0])
+	assert(text.contains(lines[10], "textools-001"), lines[10])
+}
+
+test "list reflects progress" {
+	var dir = withProgress(["first-steps-001"])
+	progress.update(dir, fn(d) { d.lessons["terminal-001"] = {revision: 1, completed_at: "2026-03-01T10:00:00Z", last_completed_at: "2026-03-01T10:00:00Z", completions: 1, xp_awarded: 50, evidence: ["x"]} ; d.lessons["terminal-001"].revision = 1 ; return null })
+	var r = app.run(["list"], deps(["Quit"], dir))
+	assert(text.startsWith(text.lines(r.out)[0], "completed  first-steps-001"), r.out)
+	assert(text.startsWith(text.lines(r.out)[1], "completed  terminal-001"), r.out)
+}
+
+test "list --path filters; an unknown path is status 1 and names the choices" {
+	var r = app.run(["list", "--path", "text-processing"], deps())
+	testing.eq(r.status, 0)
+	testing.eq(len(text.lines(r.out)), 1)
+	var bad = app.run(["list", "--path", "nope"], deps())
+	testing.eq(bad.status, 1)
+	assert(text.contains(bad.err, "fundamentals"), bad.err)
+}
+
+test "list and progress refuse an unreadable progress file without touching it" {
+	var dir = path.join(file.tempDir(), "uq")
+	file.mkdir(dir)
+	file.write(path.join(dir, "progress.json"), "{oops")
+	for (argv in [["list"], ["progress"]]) {
+		var r = app.run(argv, deps(["Quit"], dir))
+		testing.eq(r.status, 1, "${argv}")
+		assert(text.contains(r.err, "was not changed"), r.err)
+	}
+	testing.eq(file.read(path.join(dir, "progress.json")), "{oops")
+}
+
+test "list and progress report missing content with status 3" {
+	testing.eq(app.run(["list", "--content", "/nonexistent-unixquest"], deps()).status, 3)
+	testing.eq(app.run(["progress", "--content", "/nonexistent-unixquest"], deps()).status, 3)
+}
+
+test "progress shows XP and counts" {
+	var dir = withProgress(["first-steps-001", "terminal-001"])
+	var r = app.run(["progress"], deps(["Quit"], dir))
+	testing.eq(r.status, 0)
+	assert(text.startsWith(r.out, "XP: 20\nLessons completed: 2 of 11"), r.out)
+	assert(text.contains(r.out, "completed  first-steps-001  Your first command"), r.out)
+	assert(text.contains(r.out, "new        paths-001  Where am I?"), r.out)
+}
+
+test "list and progress help: -h equals --help, fits the screen, does no work" {
+	for (c in ["list", "progress"]) {
+		var a = app.run([c, "-h"], deps())
+		var b = app.run([c, "--help", "--bogus"], deps())
+		testing.eq(a.status, 0)
+		testing.eq(a, b)
+		for (line in text.lines(a.out)) { assert(len(line) <= 72, "line too long: ${line}") }
+	}
+	for (line in text.lines(app.run(["--help"], deps()).out)) { assert(len(line) <= 72, "line too long: ${line}") }
+}
+
+test "validate-content checks the paths.toml index of a set" {
+	var root = file.tempDir()
+	for (id in ["fundamentals/paths-001", "fundamentals/terminal-001"]) {
+		var dst = path.join(root, id)
+		file.mkdir(path.join(dst, "fixtures"))
+		for (n in file.list("${CURRICULUM}/${id}")) {
+			if (path.type("${CURRICULUM}/${id}/${n}") == "file") { file.copy("${CURRICULUM}/${id}/${n}", dst) }
+		}
+		for (n in file.list("${CURRICULUM}/${id}/fixtures")) { file.copy("${CURRICULUM}/${id}/fixtures/${n}", path.join(dst, "fixtures")) }
+	}
+	file.write(path.join(root, "paths.toml"), """schema_version = 1
+[[paths]]
+id = "a"
+title = "A"
+lessons = ["terminal-001", "ghost-001"]
+""")
+	var r = app.run(["validate-content", root])
+	testing.eq(r.status, 1, r.out)
+	assert(text.contains(r.out, "unknown lesson `ghost-001`"), r.out)
+	assert(text.contains(r.out, "`paths-001` is in no learning path"), r.out)
+}
+
+test "the real launcher drives the line-mode menu from piped input" {
+	var dir = path.join(file.tempDir(), "uq")
+	testing.env({XDG_DATA_HOME: path.dir(dir)}, fn() {
+		var r = capture(sh -c 'printf "5\n3\n8\n" | "$1" "$2"' sh ${sys.exe()} ${BIN})
+		testing.eq(r.status, 0, r.err)
+		assert(text.contains(r.out, "1) Continue: Your first command"), r.out)
+		assert(text.contains(r.out, "XP: 0") || text.contains(r.out, "Progress"), r.out)
+		var eof = capture(sh -c '"$1" "$2" < /dev/null' sh ${sys.exe()} ${BIN})
+		testing.eq(eof.status, 0)
+		var lst = capture(${sys.exe()} ${BIN} list)
+		testing.eq(lst.status, 0)
+	})
+}

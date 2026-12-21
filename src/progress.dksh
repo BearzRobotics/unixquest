@@ -1,0 +1,231 @@
+# unixquest progress store (schema 1, JSON data only, never executed).
+#
+# Rules from ai/SPECS.md: versioned format, atomic writes, lock against
+# concurrent modification, progress per stable lesson id and revision, no
+# command history, never deserialize executable data. Verified against dksh
+# 0.16.0-alpha.5; Linux only for stale-lock detection (/proc).
+#
+# Pure functions take and return maps; load/save/update touch one directory.
+# `now` is passed in as an ISO-8601 UTC string so tests are deterministic.
+
+const SCHEMA = 1
+const FILE_NAME = "progress.json"
+const LOCK_NAME = "progress.lock"
+const MAX_BYTES = 4194304
+const MAX_LESSONS = 10000
+const LOCK_WAIT_SECONDS = 5.0
+const SLUG = regex('^[a-z0-9]+(-[a-z0-9]+)*$')
+const STAMP = regex('^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$')
+const ENTRY_KEYS = ["revision", "completed_at", "last_completed_at", "completions", "xp_awarded", "evidence"]
+
+# XDG data directory for unixquest. A relative XDG_DATA_HOME is ignored, as the
+# XDG specification says. Returns null when no home can be found.
+pub fn defaultDir() {
+	var base = env.XDG_DATA_HOME orelse ""
+	if (base == "" || !text.startsWith(base, "/")) {
+		var home = env.HOME orelse ""
+		if (home == "" || !text.startsWith(home, "/")) { return null }
+		base = path.join(home, ".local", "share")
+	}
+	return path.join(base, "unixquest")
+}
+
+pub fn nowStamp() { return time.format("%Y-%m-%dT%H:%M:%SZ", time.now(), "UTC") }
+
+pub fn empty() { return {schema_version: SCHEMA, lessons: {}} }
+
+fn isInt(v, lo, hi) { return type(v) == "int" && v >= lo && v <= hi }
+
+# Strict validation of a loaded document. Returns an array of problems.
+pub fn validate(d) {
+	var errs = []
+	if (type(d) != "map") { return ["progress: must be an object"] }
+	for (k in list.keys(d)) {
+		if (k != "schema_version" && k != "lessons") { list.push(errs, "progress: unknown field `${k}`") }
+	}
+	if (!isInt(d["schema_version"] orelse null, 1, 1000000)) { return ["progress: schema_version must be an integer"] }
+	if (d.schema_version > SCHEMA) {
+		return ["progress: written by a newer unixquest (schema ${d.schema_version}); this version reads schema ${SCHEMA}. Nothing was changed."]
+	}
+	if (d.schema_version < SCHEMA) { return ["progress: unsupported old schema ${d.schema_version}"] }
+	var ls = d["lessons"] orelse null
+	if (type(ls) != "map") { list.push(errs, "progress: lessons must be an object") ; return errs }
+	if (len(ls) > MAX_LESSONS) { list.push(errs, "progress: more than ${MAX_LESSONS} lessons") ; return errs }
+	for (id in list.keys(ls)) {
+		var e = ls[id]
+		var where = "lessons.${text.slice(id, 0, 64)}"
+		if (!SLUG.test(id) || len(id) > 64) { list.push(errs, "${where}: invalid lesson id") }
+		if (type(e) != "map") { list.push(errs, "${where}: must be an object") ; continue }
+		for (k in list.keys(e)) {
+			if (!list.contains(ENTRY_KEYS, k)) { list.push(errs, "${where}: unknown field `${k}`") }
+		}
+		for (k in ["revision", "completions", "xp_awarded"]) {
+			if (!isInt(e[k] orelse null, k == "revision" || k == "completions" ? 1 : 0, 2147483647)) { list.push(errs, "${where}.${k}: invalid") }
+		}
+		for (k in ["completed_at", "last_completed_at"]) {
+			var v = e[k] orelse null
+			if (type(v) != "string" || !STAMP.test(v)) { list.push(errs, "${where}.${k}: must be a UTC timestamp") }
+		}
+		var ev = e["evidence"] orelse null
+		if (type(ev) != "array" || len(ev) > 64) { list.push(errs, "${where}.evidence: must be a short list") }
+		else { for (x in ev) { if (type(x) != "string" || !SLUG.test(x)) { list.push(errs, "${where}.evidence: invalid objective id") } } }
+	}
+	return errs
+}
+
+fn filePath(dir) { return path.join(dir, FILE_NAME) }
+
+# Read progress. A missing file is not an error: {ok, data: empty, missing: true}.
+# An unreadable, oversize, malformed or invalid file is {ok: false, error}; the
+# caller must not overwrite it silently.
+pub fn load(dir) {
+	var p = filePath(dir)
+	var ty = path.type(p)
+	if (ty == null) { return {ok: true, data: empty(), missing: true, error: null} }
+	if (ty != "file") { return {ok: false, data: null, missing: false, error: "${FILE_NAME} is not a regular file"} }
+	if (path.stat(p).size > MAX_BYTES) { return {ok: false, data: null, missing: false, error: "${FILE_NAME} is too large"} }
+	var d = null
+	try { d = json.load(p) } catch (e) { return {ok: false, data: null, missing: false, error: "${FILE_NAME}: ${e.message}"} }
+	var errs = validate(d)
+	if (len(errs) > 0) { return {ok: false, data: null, missing: false, error: errs[0]} }
+	return {ok: true, data: d, missing: false, error: null}
+}
+
+# Write atomically: a temporary file in the same directory, then a rename.
+# Note: no fsync is available from dksh, so a power cut right after a save can
+# lose that save; the file is never left half-written.
+pub fn save(dir, data) {
+	var errs = validate(data)
+	if (len(errs) > 0) { return {ok: false, error: "refusing to save invalid progress: ${errs[0]}"} }
+	try {
+		file.mkdir(dir)
+		chmod 700 ${dir}
+		var tmp = path.join(dir, "${FILE_NAME}.tmp-${sys.pid()}")
+		file.write(tmp, json.stringify(data, 2) + "\n")
+		chmod 600 ${tmp}
+		file.move(tmp, filePath(dir))
+	} catch (e) {
+		return {ok: false, error: "cannot write progress: ${e.message}"}
+	}
+	return {ok: true, error: null}
+}
+
+# ---- locking -------------------------------------------------------------
+# A lock is a directory created with POSIX `mkdir` (no -p), which fails if it
+# exists, so creation is atomic. The owner's pid is written inside. A lock
+# whose owner process no longer exists (/proc/PID missing; Linux) is stale and
+# is removed. Where /proc is absent a lock is never judged stale.
+
+fn lockPath(dir) { return path.join(dir, LOCK_NAME) }
+
+fn ownerAlive(lock) {
+	var f = path.join(lock, "owner")
+	if (path.type(f) != "file") { return null }
+	var pid = null
+	try { pid = int(text.trim(file.read(f))) } catch (e) { return null }
+	if (path.type("/proc/self") == null) { return true }
+	return path.type("/proc/${pid}") != null
+}
+
+fn breakStale(lock) {
+	var alive = ownerAlive(lock)
+	var young = false
+	try { young = time.since(path.stat(lock).mtime) < 3.0 } catch (e) { return false }
+	if (alive == true) { return false }
+	if (alive == null && young) { return false }
+	try {
+		if (path.type(path.join(lock, "owner")) == "file") { file.remove(path.join(lock, "owner")) }
+		file.remove(lock)
+	} catch (e) { return false }
+	return true
+}
+
+pub fn acquire(dir, wait = LOCK_WAIT_SECONDS) {
+	try { file.mkdir(dir) ; chmod 700 ${dir} } catch (e) { return {ok: false, error: "cannot create ${dir}: ${e.message}"} }
+	var lock = lockPath(dir)
+	var started = time.monotonic()
+	while (true) {
+		if (status(mkdir ${lock} 2>/dev/null) == 0) {
+			file.write(path.join(lock, "owner"), str(sys.pid()) + "\n")
+			return {ok: true, error: null}
+		}
+		if (breakStale(lock)) { continue }
+		if (time.monotonic() - started > wait) {
+			return {ok: false, error: "progress is locked by another unixquest; try again in a moment"}
+		}
+		sleep 0.05
+	}
+}
+
+pub fn release(dir) {
+	var lock = lockPath(dir)
+	try {
+		if (path.type(path.join(lock, "owner")) == "file") { file.remove(path.join(lock, "owner")) }
+		if (path.type(lock) == "dir") { file.remove(lock) }
+	} catch (e) { return false }
+	return true
+}
+
+# Read-modify-write under the lock. `change(data)` mutates `data` and returns
+# a value. Nothing is written if load or the change fails, or the result is
+# invalid. Returns {ok, error, value}.
+pub fn update(dir, change) {
+	var a = acquire(dir)
+	if (!a.ok) { return {ok: false, error: a.error, value: null} }
+	defer release(dir)
+	var l = load(dir)
+	if (!l.ok) { return {ok: false, error: l.error, value: null} }
+	var value = null
+	try { value = change(l.data) } catch (e) { return {ok: false, error: "update failed: ${e.message}", value: null} }
+	var s = save(dir, l.data)
+	return {ok: s.ok, error: s.error, value: s.ok ? value : null}
+}
+
+# ---- pure operations on a loaded document ----------------------------------
+
+pub fn isCompleted(d, id) { return list.contains(list.keys(d.lessons), id) }
+
+# "new" (never completed), "completed" (this revision or later) or "refresh"
+# (completed an older revision: practise again; XP is not awarded twice).
+pub fn status(d, lesson) {
+	var e = d.lessons[lesson.id] orelse null
+	if (e == null) { return "new" }
+	return e.revision >= lesson.revision ? "completed" : "refresh"
+}
+
+pub fn xpTotal(d) {
+	var total = 0
+	for (id in list.keys(d.lessons)) { total += d.lessons[id].xp_awarded }
+	return total
+}
+
+# Record a successful validation. XP is awarded once per lesson id, ever.
+# `evidence` is the list of objective ids that passed. Returns {awarded, xp}.
+pub fn recordCompletion(d, lesson, evidence, now) {
+	var e = d.lessons[lesson.id] orelse null
+	if (e == null) {
+		d.lessons[lesson.id] = {revision: lesson.revision, completed_at: now, last_completed_at: now,
+			completions: 1, xp_awarded: lesson.xp, evidence: evidence}
+		return {awarded: true, xp: lesson.xp}
+	}
+	e.revision = lesson.revision > e.revision ? lesson.revision : e.revision
+	e.last_completed_at = now
+	e.completions += 1
+	e.evidence = evidence
+	return {awarded: false, xp: 0}
+}
+
+# Erase all progress. `confirmed` must be the literal true from a
+# confirmation step; the old file is kept as progress.json.bak-STAMP.
+pub fn resetAll(dir, confirmed, now) {
+	if (confirmed != true) { return {ok: false, error: "not confirmed"} }
+	var a = acquire(dir)
+	if (!a.ok) { return {ok: false, error: a.error} }
+	defer release(dir)
+	var p = filePath(dir)
+	if (path.type(p) == "file") {
+		var backup = "${p}.bak-${text.replace(text.replace(now, ":", ""), "-", "")}"
+		try { file.move(p, backup) } catch (e) { return {ok: false, error: "cannot back up progress: ${e.message}"} }
+	}
+	return save(dir, empty())
+}

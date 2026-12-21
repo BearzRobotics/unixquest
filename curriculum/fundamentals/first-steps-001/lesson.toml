@@ -1,0 +1,23 @@
+schema_version = 1
+
+[lesson]
+id = "first-steps-001"
+title = "Your first command"
+category = "fundamentals"
+revision = 1
+difficulty = 1
+xp = 25
+estimated_minutes = 15
+shells = ["bash", "dksh"]
+prerequisites = []
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+
+[[objectives]]
+id = "first-file"
+description = "Create a file named first.txt that contains the words 'My first command' and nothing else."
+check = { type = "file_contents", path = "first.txt", text = "My first command\n" }

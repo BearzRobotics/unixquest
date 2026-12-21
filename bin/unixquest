@@ -1,0 +1,8 @@
+#!/usr/bin/env dksh
+# unixquest launcher. All logic lives in src/cli.dksh.
+import "../src/cli" as app
+
+const r = app.run(args)
+if (r.out != "") { print(r.out) }
+if (r.err != "") { printErr(r.err) }
+exit(r.status)

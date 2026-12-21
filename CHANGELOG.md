@@ -1,0 +1,57 @@
+# Changelog
+
+## Unreleased
+
+- Process limit for the lab shell: `ulimit -u` = the user's task count + 512
+  (no sudo); refused if the count cannot be read. Tests include a real bounded
+  fork bomb. Wrapper now runs under bash.
+- Lessons that are not the built-in curriculum ask for confirmation before a lab
+  shell opens (output is unfiltered). Links and copies of the curriculum count as
+  not built in.
+- Probe tolerates the kernel's unconfigured tunnel devices (e.g. `sit0`, seen on
+  FenrirOS) and additionally requires that the sandbox has no network route.
+- Tested on FenrirOS (SELinux): see docs/BACKEND-BWRAP.md "Tested on other
+  systems". The Ctrl-C failures there were the test helper's (it ran commands
+  through the login shell); tests/pty-drive.sh now pins bash.
+
+- Initial repository template: product/agent requirements, curriculum plan,
+  proposed lesson schema, security requirements, roadmap and example lesson.
+- Runtime probes (tests/probes/) and a first compatibility record for dksh
+  0.16.0-alpha.5 in docs/DKSH-COMPATIBILITY.md.
+- src/content.dksh: schema-v1 manifest validation, lesson directory loader and
+  pack checks, with tests in tests/content.test.dksh.
+- Draft lessons terminal-001, paths-001 and redirection-001, curriculum/README.md
+  and docs/LESSON-AUTHORING.md; tests/verify-solutions.dksh checks every lesson.
+- Draft lessons hidden-001, quoting-001, globbing-001, find-001 and
+  permissions-002; docs/SCHEMA-V2-PROPOSAL.md (proposal only).
+- Lessons rewritten for complete beginners (new first-steps-001, glossary,
+  guided walkthroughs, recovery help); tests/verify-transcripts.dksh executes
+  the example screens.
+- Draft lesson textools-001 (sort, uniq, wc) in a new `text` category.
+- `bin/unixquest` with `--help`, `--version` and `validate-content PATH`
+  (src/cli.dksh, src/version.dksh), man page docs/manpages/unixquest.md and
+  tests/cli.test.dksh. Other commands exit 3 as not implemented.
+- Menu (src/tui.dksh), progress store (src/progress.dksh), lesson library and
+  learning-path index (src/library.dksh, curriculum/paths.toml), validator,
+  lesson engine and backend contract with Unavailable and Fake backends;
+  `unixquest list`, `unixquest progress`, `--content DIR`; tests for each and
+  tests/run-tests.sh. permissions-001 now requires terminal-001.
+- docs/BACKEND-BWRAP.md (design proposal) and tests/probes/bwrap-limits.sh,
+  tests/probes/ptyjobs.dksh (runtime probes).
+- src/bwrap.dksh: the bubblewrap backend's `probe` only (live self-test;
+  refuses as root, on old bwrap, or when any protection is not observed).
+  `--disable-userns` is mandatory.
+- Bubblewrap backend lab folders: `create`, `setup`, `close`, `recover_orphans`
+  with canary tests (tests/bwrap-labs.test.dksh).
+- Bubblewrap backend `inspect` (trusted inspector in a read-only sandbox) and
+  `reset`; `backend.fileProblem` so an oversized, binary or unreadable learner
+  file is a failed answer instead of an infrastructure error; real-backend
+  engine tests (tests/bwrap-inspect.test.dksh, tests/bwrap-engine.test.dksh).
+- Bubblewrap `interactive`: a hand-off shell on the real terminal with limits
+  (a fixed `ulimit` wrapper that fails closed, `timeout`), a status file from
+  `--json-status-fd`, and a terminal that is restored on every path. Ctrl-C ends
+  the lab shell (the controller traps it and survives); no job control. The menu
+  uses the real backend and explains how to leave; pseudo-terminal and menu
+  end-to-end tests (tests/bwrap-shell*.test.dksh, tests/pty-drive.sh).
+- Not implemented: and practice labs, `doctor`,
+  `lesson`, missions, practice, reference, settings, embedded terminal.

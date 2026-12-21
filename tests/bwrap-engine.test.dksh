@@ -1,0 +1,158 @@
+# End to end with the REAL bubblewrap backend: engine + validator + inspector on
+# the permissions-001 lesson. The "learner" is a fixed script run inside a real
+# sandbox bound to the lab workspace (there is no interactive shell yet). Skipped,
+# with a printed message, if bwrap is not installed. Temporary folders only.
+import "../src/content" as content
+import "../src/bwrap" as bw
+import "../src/engine" as engine
+import "../src/progress" as progress
+
+const LESSON_DIR = "${sys.scriptDir()}/../curriculum/fundamentals/permissions-001"
+
+fn runIf(f) {
+	if (sys.which("bwrap") == null) { print("skipped: bwrap is not installed\n") } else { f() }
+}
+
+fn manifest() { return content.loadLesson(LESSON_DIR).lesson }
+
+fn world(h = null) {
+	var top = file.tempDir()
+	var b = bw.BwrapBackend(h, path.join(top, "labs"))
+	var dir = path.join(top, "progress")
+	var s = engine.Session(b, dir, manifest(), LESSON_DIR)
+	var r = s.prepare("bash")
+	assert(r.ok, r.message)
+	return {b: b, s: s, dir: dir, top: top}
+}
+
+# Run `script` as the learner would: in a real sandbox with the workspace at /work.
+fn learn(w, script) {
+	var argv = ["bwrap"] + bw.baseArgs(w.b.workspaceArgs(w.s.lab)) + ["--", "/usr/bin/bash", "-c", script]
+	var r = capture(@argv)
+	return r
+}
+
+fn statuses(res) {
+	var out = []
+	for (o in res.extra.validation.objectives) { list.push(out, o.status) }
+	return out
+}
+
+test "a fresh real lab: nothing passes, nothing completes" {
+	runIf(fn() {
+		var w = world()
+		var r = w.s.check()
+		assert(r.ok && !r.extra.passed)
+		assert(statuses(r) == ["fail", "fail", "fail"], json.stringify(statuses(r)))
+		assert(w.s.state == "ready")
+		assert(progress.xpTotal(progress.load(w.dir).data) == 0)
+		w.s.close()
+	})
+}
+
+test "the lesson's real solution commands complete it once" {
+	runIf(fn() {
+		var w = world()
+		var c = learn(w, "cp note.txt secret.txt && chmod 600 secret.txt")
+		assert(c.status == 0, "${c.out} ${c.err}")
+		var r = w.s.check()
+		assert(r.ok && r.extra.passed, json.stringify(r))
+		assert(w.s.state == "completed")
+		assert(r.extra.award == {awarded: true, xp: 100})
+		assert(progress.xpTotal(progress.load(w.dir).data) == 100)
+		assert(w.s.check().extra.award == {awarded: false, xp: 0})
+		assert(progress.xpTotal(progress.load(w.dir).data) == 100)
+		w.s.close()
+	})
+}
+
+test "partial and wrong attempts give accurate feedback" {
+	runIf(fn() {
+		var w = world()
+		learn(w, "cp note.txt secret.txt")
+		assert(statuses(w.s.check()) == ["pass", "pass", "fail"])
+		learn(w, "printf 'Training data: fictional access note.' > secret.txt; chmod 600 secret.txt")
+		var r = w.s.check()
+		assert(statuses(r) == ["pass", "fail", "pass"], json.stringify(statuses(r)))
+		assert(text.contains(r.extra.validation.objectives[1].detail, "final line ending"))
+		assert(!r.extra.passed && w.s.state == "ready")
+		assert(progress.xpTotal(progress.load(w.dir).data) == 0)
+		w.s.close()
+	})
+}
+
+test "cheating with links or odd files never passes" {
+	runIf(fn() {
+		var w = world()
+		learn(w, "ln -s note.txt secret.txt")
+		var r = w.s.check()
+		assert(statuses(r) == ["fail", "fail", "fail"], json.stringify(statuses(r)))
+		assert(text.contains(r.extra.validation.objectives[0].detail, "symbolic link"))
+		learn(w, "rm secret.txt; mkfifo secret.txt")
+		assert(!w.s.check().extra.passed)
+		learn(w, "rm secret.txt; mkdir secret.txt")
+		assert(!w.s.check().extra.passed)
+		learn(w, "rmdir secret.txt; head -c 70000 /dev/zero | tr '\\0' a > secret.txt; chmod 600 secret.txt")
+		var big = w.s.check()
+		assert(big.ok && !big.extra.passed, json.stringify(big))
+		assert(statuses(big) == ["pass", "fail", "pass"], json.stringify(statuses(big)))
+		assert(text.contains(big.extra.validation.objectives[1].detail, "too large"))
+		learn(w, "head -c 100 /dev/urandom > secret.txt; chmod 600 secret.txt")
+		var bin = w.s.check()
+		assert(bin.ok && !bin.extra.passed && statuses(bin)[1] == "fail", json.stringify(bin))
+		# The lab survives these answers and can still be completed.
+		assert(w.s.state == "ready")
+		learn(w, "cp note.txt secret.txt && chmod 600 secret.txt")
+		assert(w.s.check().extra.passed)
+		w.s.close()
+	})
+}
+
+test "reset returns the real lab to the start, keeps saved completion" {
+	runIf(fn() {
+		var w = world()
+		learn(w, "cp note.txt secret.txt && chmod 600 secret.txt")
+		assert(w.s.check().extra.passed)
+		var r = w.s.reset()
+		assert(r.ok, r.message)
+		assert(w.s.state == "ready")
+		assert(statuses(w.s.check()) == ["fail", "fail", "fail"])
+		assert(progress.xpTotal(progress.load(w.dir).data) == 100, "completion was lost by reset")
+		var ls = learn(w, "ls -A")
+		assert(text.trim(ls.out) == "note.txt", ls.out)
+		w.s.close()
+	})
+}
+
+test "close disposes the real lab folder" {
+	runIf(fn() {
+		var w = world()
+		var root = path.join(w.top, "labs")
+		assert(len(file.list(root)) == 1)
+		w.s.close()
+		assert(len(file.list(root)) == 0)
+		assert(w.s.state == "disposed")
+	})
+}
+
+test "if inspection breaks, the result is an error and never a completion" {
+	runIf(fn() {
+		var h = bw.realHost()
+		var real = h.run
+		var broken = false
+		h["run"] = fn(argv) {
+			if (broken && argv[0] == "timeout") { return {out: "garbage", err: "", status: 0} }
+			return real(argv)
+		}
+		var w = world(h)
+		learn(w, "cp note.txt secret.txt && chmod 600 secret.txt")
+		broken = true
+		var r = w.s.check()
+		assert(r.ok == false, json.stringify(r))
+		assert(w.s.state == "error")
+		assert(progress.xpTotal(progress.load(w.dir).data) == 0)
+		assert(len(file.list(path.join(w.top, "labs"))) == 0, "the failed lab was not disposed")
+		broken = false
+		w.s.close()
+	})
+}

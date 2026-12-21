@@ -1,0 +1,58 @@
+schema_version = 1
+
+[lesson]
+id = "permissions-002"
+title = "Fix four modes"
+category = "fundamentals"
+revision = 1
+difficulty = 2
+xp = 100
+estimated_minutes = 20
+shells = ["bash", "dksh"]
+prerequisites = ["permissions-001"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+
+[[fixtures]]
+source = "run.sh"
+path = "run.sh"
+mode = "0644"
+
+[[fixtures]]
+source = "shared.txt"
+path = "shared.txt"
+mode = "0666"
+
+[[fixtures]]
+source = "private.key"
+path = "private.key"
+mode = "0644"
+
+[[fixtures]]
+source = "report.txt"
+path = "report.txt"
+mode = "0644"
+
+[[objectives]]
+id = "script-runnable"
+description = "Make run.sh executable by everyone but writable only by its owner (0755)."
+check = { type = "file_mode", path = "run.sh", mode = "0755" }
+
+[[objectives]]
+id = "shared-not-world-writable"
+description = "Stop other users writing to shared.txt, keeping owner and group write (0664)."
+check = { type = "file_mode", path = "shared.txt", mode = "0664" }
+
+[[objectives]]
+id = "key-private"
+description = "Make private.key readable and writable by its owner only (0600)."
+check = { type = "file_mode", path = "private.key", mode = "0600" }
+
+[[objectives]]
+id = "report-group-read"
+description = "Let the group read report.txt but not others, owner read/write (0640)."
+check = { type = "file_mode", path = "report.txt", mode = "0640" }

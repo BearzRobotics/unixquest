@@ -1,0 +1,173 @@
+# Lab backend contract and the two backends that exist today. Neither runs a
+# command: UnavailableBackend refuses everything, FakeBackend keeps a pretend
+# filesystem in memory for tests. The real bubblewrap backend is future work.
+# The contract is written down in docs/BACKEND-CONTRACT.md.
+#
+# Every operation returns a result map made by result():
+#   {status, diagnostics, lab, data}
+#   status       "ok" | "unavailable" | "invalid" | "error"
+#   diagnostics  array of human-readable strings (never raw host paths)
+#   lab          an opaque lab id (a string the caller must not interpret) or null
+#   data         operation-specific map or null
+# "unavailable" means the needed protection or capability is missing and the
+# caller must refuse to continue. It is never a reason to fall back to the host.
+
+import "./content" as content
+
+const MAX_READ = 65536
+
+pub fn result(status, diagnostics, lab, data) {
+	return {status: status, diagnostics: diagnostics, lab: lab, data: data}
+}
+
+fn ok(lab, data) { return result("ok", [], lab, data) }
+
+# A read that cannot be answered because of what the LEARNER's file is (missing,
+# not a regular file, too large, not text). Not an infrastructure fault: it is
+# status "invalid" with data {file: true}, and the validator treats it as a failed
+# answer. Every other invalid or error still blocks completion.
+pub fn fileProblem(lab, message) { return result("invalid", [message], lab, {file: true}) }
+fn fail(status, message) { return result(status, [message], null, null) }
+
+# The backend used when no isolation backend is implemented. Every call that
+# would start or touch a lab says "unavailable" with a reason.
+pub class UnavailableBackend {
+	fn reason() { return "no isolation backend is available in this build; practice labs cannot start" }
+	fn probe() { return fail("unavailable", self.reason()) }
+	fn create(spec) { return fail("unavailable", self.reason()) }
+	fn setup(lab, fixtures) { return fail("unavailable", self.reason()) }
+	fn interactive(lab, shell) { return fail("unavailable", self.reason()) }
+	fn inspect(lab, request) { return fail("unavailable", self.reason()) }
+	fn reset(lab) { return fail("unavailable", self.reason()) }
+	fn close(lab) { return ok(null, {closed: false}) }
+	fn recover_orphans() { return ok(null, {recovered: []}) }
+}
+
+# An in-memory pretend lab for tests. It never starts a process or touches the
+# host. The sim* methods stand in for what a learner would do in a real lab.
+pub class FakeBackend {
+	var labs = {}
+	var counter = 0
+	var calls = []
+	var failOn = {}
+	var nextEnded = "exit"
+
+	fn note(op) { list.push(self.calls, op) }
+
+	# Make operation `op` return an error once, to test cleanup paths.
+	fn breakNext(op) { self.failOn[op] = true }
+
+	fn broken(op) {
+		if (self.failOn[op] orelse false) {
+			self.failOn[op] = false
+			return true
+		}
+		return false
+	}
+
+	fn known(lab) { return type(lab) == "string" && list.contains(list.keys(self.labs), lab) }
+
+	fn probe() {
+		self.note("probe")
+		return ok(null, {backend: "fake", runs_commands: false, shells: ["bash", "dksh"]})
+	}
+
+	fn create(spec) {
+		self.note("create")
+		if (self.broken("create")) { return fail("error", "fake backend: create failed") }
+		if (type(spec) != "map" || spec["network"] != false || spec["root"] != false) {
+			return fail("invalid", "labs must have no network and no root")
+		}
+		self.counter += 1
+		var id = "lab-${self.counter}"
+		self.labs[id] = {files: {}, fixtures: [], creator: sys.pid(), shell: null, open: true}
+		return ok(id, null)
+	}
+
+	# fixtures: [{path, mode, content}] given by the engine, never host paths.
+	fn setup(lab, fixtures) {
+		self.note("setup")
+		if (!self.known(lab)) { return fail("invalid", "unknown lab") }
+		if (self.broken("setup")) { return fail("error", "fake backend: setup failed") }
+		for (f in fixtures) {
+			if (!content.safeRelPath(f.path)) { return fail("invalid", "unsafe fixture path") }
+		}
+		self.labs[lab].fixtures = fixtures
+		self.populate(lab)
+		return ok(lab, null)
+	}
+
+	fn populate(lab) {
+		self.labs[lab].files = {}
+		for (f in self.labs[lab].fixtures) {
+			self.labs[lab].files[f.path] = {kind: "file", perms: f.mode, content: f.content}
+		}
+	}
+
+	fn interactive(lab, shell) {
+		self.note("interactive")
+		if (!self.known(lab)) { return fail("invalid", "unknown lab") }
+		if (!list.contains(["bash", "dksh"], shell)) { return fail("invalid", "unknown shell") }
+		self.labs[lab].shell = shell
+		var ended = self.nextEnded
+		self.nextEnded = "exit"
+		return result("ok", ["the fake backend runs no shell"], lab, {shell: shell, ended: ended, code: ended == "exit" ? 0 : (ended == "interrupted" ? 130 : 137)})
+	}
+
+	# request: {op: "stat", path} or {op: "read", path}. Read-only.
+	fn inspect(lab, request) {
+		self.note("inspect")
+		if (!self.known(lab)) { return fail("invalid", "unknown lab") }
+		if (self.broken("inspect")) { return fail("error", "fake backend: inspect failed") }
+		if (type(request) != "map" || !content.safeRelPath(request["path"] orelse null)) { return fail("invalid", "unsafe path") }
+		var node = self.labs[lab].files[request.path] orelse null
+		if (request.op == "stat") {
+			if (node == null) { return ok(lab, {kind: "none"}) }
+			return ok(lab, {kind: node.kind, perms: node["perms"] orelse null, size: len(node["content"] orelse "")})
+		}
+		if (request.op == "read") {
+			if (node == null || node.kind != "file") { return fileProblem(lab, "not a regular file") }
+			if (len(node.content) > MAX_READ) { return fileProblem(lab, "file is too large to compare") }
+			return ok(lab, {content: node.content})
+		}
+		return fail("invalid", "unknown inspect operation")
+	}
+
+	fn reset(lab) {
+		self.note("reset")
+		if (!self.known(lab)) { return fail("invalid", "unknown lab") }
+		if (self.broken("reset")) { return fail("error", "fake backend: reset failed") }
+		self.populate(lab)
+		return ok(lab, null)
+	}
+
+	fn close(lab) {
+		self.note("close")
+		if (!self.known(lab)) { return ok(null, {closed: false}) }
+		list.remove(self.labs, lab)
+		return ok(null, {closed: true})
+	}
+
+	# Dispose every lab whose creator process no longer exists.
+	fn recover_orphans() {
+		self.note("recover_orphans")
+		var gone = []
+		for (id in list.keys(self.labs)) {
+			if (self.labs[id].creator != sys.pid()) {
+				list.push(gone, id)
+				list.remove(self.labs, id)
+			}
+		}
+		return ok(null, {recovered: gone})
+	}
+
+	# ---- test helpers: what a learner's commands would have done ----------
+	fn openLabs() { return list.keys(self.labs) }
+	# How the next pretend shell session ends: "exit", "interrupted" or "killed".
+	fn simEnd(how) { self.nextEnded = how }
+	fn simWrite(lab, p, body, perms = "0644") { self.labs[lab].files[p] = {kind: "file", perms: perms, content: body} }
+	fn simChmod(lab, p, perms) { self.labs[lab].files[p].perms = perms }
+	fn simRemove(lab, p) { list.remove(self.labs[lab].files, p) }
+	fn simSymlink(lab, p) { self.labs[lab].files[p] = {kind: "link"} }
+	fn simCrash(lab) { self.labs[lab].creator = 2147483000 }
+}

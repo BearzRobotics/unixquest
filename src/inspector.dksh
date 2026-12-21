@@ -1,0 +1,65 @@
+# Trusted inspector. Runs INSIDE a read-only bubblewrap sandbox whose /work is
+# the learner's workspace, started by src/bwrap.dksh. It is bound at
+# /inspect.dksh, outside anything the learner can write, and prints exactly one
+# JSON line. It never follows a link at the final path component and reads only
+# regular files, so a planted symlink, FIFO or device cannot make it read
+# something else or hang. It decides nothing about pass or fail.
+#
+# Usage: dksh /inspect.dksh stat|read RELATIVE_PATH
+# Output: {"kind", "perms", "size"} for stat, {"content"} for read,
+#         {"kind":"none"} when nothing is there, or {"error": "..."}.
+const MAX_READ = 65536
+
+fn emit(m) { print("${json.stringify(m)}\n") }
+
+fn kindOf(t) {
+	if (t == null) { return "none" }
+	if (t == "file" || t == "dir" || t == "link") { return t }
+	return "other"
+}
+
+if (len(args) != 2 || (args[0] != "stat" && args[0] != "read")) {
+	emit({error: "bad request"})
+	exit(0)
+}
+var op = args[0]
+var p = args[1]
+var bad = p == "" || text.startsWith(p, "/") || text.contains(p, "\\") || text.contains(p, "\0")
+for (part in text.split(p, "/")) { if (part == "" || part == "." || part == "..") { bad = true } }
+if (bad) {
+	emit({error: "unsafe path"})
+	exit(0)
+}
+var full = path.join("/work", p)
+var kind = kindOf(path.type(full))
+if (kind == "none") {
+	emit({kind: "none"})
+	exit(0)
+}
+var st = path.stat(full, {follow: false})
+if (st == null) {
+	emit({kind: "none"})
+	exit(0)
+}
+if (op == "stat") {
+	emit({kind: kind, perms: st.perms, size: st.size})
+	exit(0)
+}
+if (kind != "file") {
+	emit({error: "not a regular file", kind: kind})
+	exit(0)
+}
+if (st.size > MAX_READ) {
+	emit({error: "file too large to inspect", kind: kind})
+	exit(0)
+}
+try {
+	var body = file.read(full)
+	if (!text.isUtf8(body)) {
+		emit({error: "file is not readable text"})
+	} else {
+		emit({content: body})
+	}
+} catch (e) {
+	emit({error: "file is not readable text"})
+}

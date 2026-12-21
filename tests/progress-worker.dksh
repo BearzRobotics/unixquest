@@ -1,0 +1,15 @@
+# Helper for tests/progress.test.dksh: adds N distinct lessons to one store
+# under the lock, to prove concurrent writers lose nothing.
+# Usage: dksh tests/progress-worker.dksh DIR PREFIX COUNT
+import "../src/progress" as progress
+
+const dir = args[0]
+const prefix = args[1]
+const lesson = {id: "x", revision: 1, xp: 1}
+var failed = 0
+for (i in 0..int(args[2])) {
+	var id = "${prefix}-${i:02d}"
+	var r = progress.update(dir, fn(d) { return progress.recordCompletion(d, {id: id, revision: 1, xp: 1}, ["done"], "2026-01-01T00:00:00Z") })
+	if (!r.ok) { failed += 1 }
+}
+exit(failed == 0 ? 0 : 1)

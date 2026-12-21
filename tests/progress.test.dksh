@@ -1,0 +1,204 @@
+# Progress store tests. Run: dksh --test tests/progress.test.dksh
+# Temp directories only. No lab or lesson content is involved.
+import "../src/progress" as progress
+
+const WORKER = "${sys.scriptDir()}/progress-worker.dksh"
+const NOW = "2026-03-01T10:00:00Z"
+const LATER = "2026-03-02T11:30:00Z"
+
+fn lesson(id, revision, xp) { return {id: id, revision: revision, xp: xp} }
+fn tmp() { return path.join(file.tempDir(), "unixquest") }
+
+test "default directory follows XDG rules" {
+	testing.env({XDG_DATA_HOME: "/data/x", HOME: "/home/u"}, fn() { testing.eq(progress.defaultDir(), "/data/x/unixquest") })
+	testing.env({XDG_DATA_HOME: "relative/path", HOME: "/home/u"}, fn() { testing.eq(progress.defaultDir(), "/home/u/.local/share/unixquest") })
+	testing.env({XDG_DATA_HOME: "", HOME: "/home/u"}, fn() { testing.eq(progress.defaultDir(), "/home/u/.local/share/unixquest") })
+	testing.env({XDG_DATA_HOME: "", HOME: ""}, fn() { testing.eq(progress.defaultDir(), null) })
+}
+
+test "an empty store is valid; a missing file loads as empty" {
+	testing.eq(progress.validate(progress.empty()), [])
+	var r = progress.load(tmp())
+	assert(r.ok && r.missing)
+	testing.eq(r.data.lessons, {})
+}
+
+test "save then load round-trips, with private permissions and no temp files" {
+	var dir = tmp()
+	var d = progress.empty()
+	progress.recordCompletion(d, lesson("a-001", 1, 50), ["one", "two"], NOW)
+	assert(progress.save(dir, d).ok)
+	var r = progress.load(dir)
+	assert(r.ok && !r.missing, r.error)
+	testing.eq(r.data, d)
+	testing.eq(path.stat(path.join(dir, "progress.json")).perms, "0600")
+	testing.eq(path.stat(dir).perms, "0700")
+	for (n in file.list(dir)) { assert(!text.contains(n, ".tmp-"), "leftover ${n}") }
+}
+
+test "weird directory names work" {
+	var dir = path.join(file.tempDir(), "my data ñ 'q' \$HOME")
+	assert(progress.save(dir, progress.empty()).ok)
+	assert(progress.load(dir).ok)
+}
+
+test "invalid documents are rejected" {
+	var good = progress.empty()
+	progress.recordCompletion(good, lesson("a-001", 1, 5), ["x"], NOW)
+	var cases = {
+		"unknown top field":    fn(d) { d.extra = 1 },
+		"bad lesson id":        fn(d) { d.lessons["Bad_ID"] = d.lessons["a-001"] },
+		"bad revision":         fn(d) { d.lessons["a-001"].revision = 0 },
+		"negative xp":          fn(d) { d.lessons["a-001"].xp_awarded = -1 },
+		"bad timestamp":        fn(d) { d.lessons["a-001"].completed_at = "yesterday" },
+		"unknown entry field":  fn(d) { d.lessons["a-001"].command = "rm -rf /" },
+		"bad evidence":         fn(d) { d.lessons["a-001"].evidence = ["Not A Slug"] },
+		"lessons not a map":    fn(d) { d.lessons = [] },
+		"string schema":        fn(d) { d.schema_version = "1" },
+	}
+	for (name in list.keys(cases)) {
+		var d = json.parse(json.stringify(good))
+		cases[name](d)
+		assert(len(progress.validate(d)) > 0, name)
+	}
+	testing.eq(progress.validate([1]), ["progress: must be an object"])
+}
+
+test "a newer schema is refused and left untouched" {
+	var dir = tmp()
+	file.mkdir(dir)
+	var p = path.join(dir, "progress.json")
+	file.write(p, '{"schema_version": 2, "lessons": {}}')
+	var r = progress.load(dir)
+	assert(!r.ok)
+	assert(text.contains(r.error, "newer unixquest"), r.error)
+	var u = progress.update(dir, fn(d) { return d.lessons })
+	assert(!u.ok)
+	testing.eq(file.read(p), '{"schema_version": 2, "lessons": {}}')
+}
+
+test "corrupt, wrong-type and oversize files are errors that are never overwritten" {
+	for (content in ["{not json", "[]", "null", '{"schema_version": 1}']) {
+		var dir = tmp()
+		file.mkdir(dir)
+		var p = path.join(dir, "progress.json")
+		file.write(p, content)
+		assert(!progress.load(dir).ok, content)
+		var u = progress.update(dir, fn(d) { return progress.recordCompletion(d, lesson("a-001", 1, 5), [], NOW) })
+		assert(!u.ok, content)
+		testing.eq(file.read(p), content)
+	}
+	var dir = tmp()
+	file.mkdir(path.join(dir, "progress.json"))
+	assert(!progress.load(dir).ok)
+	var big = tmp()
+	file.mkdir(big)
+	sh -c 'head -c 4200000 /dev/zero | tr "\\0" " " > "$1"' sh ${path.join(big, "progress.json")}
+	var r = progress.load(big)
+	assert(!r.ok && text.contains(r.error, "too large"), r.error)
+}
+
+test "XP is awarded once per lesson id" {
+	var d = progress.empty()
+	var l = lesson("a-001", 1, 100)
+	var first = progress.recordCompletion(d, l, ["x"], NOW)
+	testing.eq(first, {awarded: true, xp: 100})
+	var again = progress.recordCompletion(d, l, ["x"], LATER)
+	testing.eq(again, {awarded: false, xp: 0})
+	testing.eq(progress.xpTotal(d), 100)
+	testing.eq(d.lessons["a-001"].completions, 2)
+	testing.eq(d.lessons["a-001"].completed_at, NOW)
+	testing.eq(d.lessons["a-001"].last_completed_at, LATER)
+	assert(progress.isCompleted(d, "a-001") && !progress.isCompleted(d, "b-001"))
+}
+
+test "a new revision asks for a refresh without a second award" {
+	var d = progress.empty()
+	progress.recordCompletion(d, lesson("a-001", 1, 100), ["x"], NOW)
+	testing.eq(progress.status(d, lesson("a-001", 1, 100)), "completed")
+	testing.eq(progress.status(d, lesson("a-001", 2, 150)), "refresh")
+	testing.eq(progress.status(d, lesson("zzz", 1, 1)), "new")
+	var r = progress.recordCompletion(d, lesson("a-001", 2, 150), ["x"], LATER)
+	assert(!r.awarded)
+	testing.eq(progress.xpTotal(d), 100)
+	testing.eq(progress.status(d, lesson("a-001", 2, 150)), "completed")
+}
+
+test "update persists across a fresh load, like a restart" {
+	var dir = tmp()
+	var u = progress.update(dir, fn(d) { return progress.recordCompletion(d, lesson("a-001", 1, 40), ["x"], NOW) })
+	assert(u.ok, u.error)
+	testing.eq(u.value, {awarded: true, xp: 40})
+	var u2 = progress.update(dir, fn(d) { return progress.recordCompletion(d, lesson("a-001", 1, 40), ["x"], LATER) })
+	testing.eq(u2.value, {awarded: false, xp: 0})
+	testing.eq(progress.xpTotal(progress.load(dir).data), 40)
+}
+
+test "a failing change writes nothing and releases the lock" {
+	var dir = tmp()
+	assert(progress.update(dir, fn(d) { return progress.recordCompletion(d, lesson("a-001", 1, 5), [], NOW) }).ok)
+	var before = file.read(path.join(dir, "progress.json"))
+	var u = progress.update(dir, fn(d) { d.lessons["Bad ID"] = {} })
+	assert(!u.ok)
+	testing.eq(file.read(path.join(dir, "progress.json")), before)
+	assert(path.type(path.join(dir, "progress.lock")) == null, "lock left behind")
+}
+
+test "a held lock refuses a second holder; release lets it in" {
+	var dir = tmp()
+	assert(progress.acquire(dir).ok)
+	var second = progress.acquire(dir, 0.3)
+	assert(!second.ok)
+	assert(text.contains(second.error, "locked"), second.error)
+	assert(progress.release(dir))
+	assert(progress.acquire(dir, 0.3).ok)
+	progress.release(dir)
+}
+
+test "a lock whose owner is gone is stale and is taken over" {
+	var dir = tmp()
+	file.mkdir(path.join(dir, "progress.lock"))
+	file.write(path.join(dir, "progress.lock", "owner"), "2147483000\n")
+	assert(progress.acquire(dir, 0.5).ok)
+	progress.release(dir)
+}
+
+test "an ownerless young lock is respected; an old one is stale" {
+	var dir = tmp()
+	file.mkdir(path.join(dir, "progress.lock"))
+	assert(!progress.acquire(dir, 0.3).ok)
+	touch -t 202001010000 ${path.join(dir, "progress.lock")}
+	assert(progress.acquire(dir, 0.5).ok)
+	progress.release(dir)
+}
+
+test "concurrent writers lose no updates" {
+	var dir = tmp()
+	var r = capture(sh -c 'for p in a b c d e f; do "$1" "$2" "$3" "$p" 12 & done; wait' sh ${sys.exe()} ${WORKER} ${dir})
+	testing.eq(r.status, 0, r.err)
+	var l = progress.load(dir)
+	assert(l.ok, l.error)
+	testing.eq(len(list.keys(l.data.lessons)), 72)
+	assert(path.type(path.join(dir, "progress.lock")) == null)
+}
+
+test "reset needs confirmation, keeps a backup and leaves a valid empty store" {
+	var dir = tmp()
+	progress.update(dir, fn(d) { return progress.recordCompletion(d, lesson("a-001", 1, 5), ["x"], NOW) })
+	var no = progress.resetAll(dir, "yes", NOW)
+	assert(!no.ok)
+	assert(progress.isCompleted(progress.load(dir).data, "a-001"))
+	var yes = progress.resetAll(dir, true, NOW)
+	assert(yes.ok, yes.error)
+	testing.eq(progress.load(dir).data.lessons, {})
+	var backups = []
+	for (n in file.list(dir)) { if (text.contains(n, ".bak-")) { list.push(backups, n) } }
+	testing.eq(len(backups), 1)
+	assert(progress.isCompleted(json.load(path.join(dir, backups[0])), "a-001"))
+}
+
+test "an unwritable directory is reported, not crashed" {
+	var r = progress.save("/proc/unixquest-cannot-exist/x", progress.empty())
+	assert(!r.ok)
+	assert(r.error != "")
+}

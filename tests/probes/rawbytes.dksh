@@ -1,0 +1,14 @@
+# Probe: print() writes a string's bytes to stdout unchanged (through a pipe).
+# Bytes: a 0xff NUL b ESC [ 2 J. A child dksh prints them and this process
+# captures and compares, so nothing is sent to the caller's terminal.
+# Expected: "raw-bytes-preserved=true len=8".
+var d = file.tempDir()
+var f = path.join(d, "raw")
+sh -c 'printf "a\377\000b\033[2J" > "$1"' sh $f
+if (len(args) > 0 && args[0] == "child") {
+	print(file.read(args[1]))
+	exit(0)
+}
+var want = file.read(f)
+var r = capture(${sys.exe()} ${sys.scriptDir() + "/rawbytes.dksh"} child ${f})
+print("raw-bytes-preserved=${r.out == want} len=${bytes.len(r.out)}\n")

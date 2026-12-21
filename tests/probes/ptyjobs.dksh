@@ -1,0 +1,39 @@
+# Probe (needs a dksh with the pty group; run-all.sh skips it when `help pty` fails;
+# the installed dksh 0.16.0-alpha.5 does not have it):
+# an interactive bash inside bubblewrap on a pty gets job control, and Ctrl-C
+# stops a foreground sleep. Uses --new-session plus `setsid -c` inside and
+# controlling: false, as reported by the dksh session.
+# Expected: flags contain "m" (monitor mode), ctrl-c status 130, no leftovers.
+var ws = file.tempDir()
+var opts = ["bwrap", "--unshare-all", "--die-with-parent", "--new-session",
+	"--ro-bind", "/usr", "/usr", "--symlink", "usr/bin", "/bin", "--symlink", "usr/lib", "/lib",
+	"--symlink", "usr/lib64", "/lib64", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp",
+	"--bind", ws, "/work", "--chdir", "/work", "--clearenv", "--setenv", "PATH", "/usr/bin:/bin",
+	"--setenv", "HOME", "/work", "--setenv", "TERM", "dumb", "--",
+	"setsid", "-c", "bash", "--norc", "--noprofile", "-i"]
+var p = pty.spawn(opts, {rows: 24, cols: 80, controlling: false})
+
+var seen = ""
+fn drain(seconds) {
+	while (true) {
+		var c = pty.read(p, {timeout: seconds})
+		if (c == null || c == "") { return }
+		seen = "${seen}${c}"
+	}
+}
+drain(1.5)
+seen = ""
+pty.write(p, "echo FLAGS=$-\n")
+drain(0.7)
+print("flags-line: ${regex('FLAGS=[A-Za-z]+').match(seen)[0]}\n")
+seen = ""
+pty.write(p, "sleep 30\n")
+sleep 0.5
+pty.write(p, "\x03")
+drain(0.7)
+pty.write(p, "echo STATUS=$?\n")
+drain(0.7)
+print("ctrl-c: ${regex('STATUS=[0-9]+').match(seen)[0]}\n")
+pty.write(p, "exit\n")
+print("exit status: ${pty.wait(p, {timeout: 3})}\n")
+pty.close(p)

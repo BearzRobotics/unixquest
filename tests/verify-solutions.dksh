@@ -1,0 +1,146 @@
+# Development aid, NOT the product validator or lab controller.
+# For each lesson below it (1) checks the untouched fixtures FAIL the
+# manifest's objectives, then (2) runs a known solution in a throwaway
+# bubblewrap sandbox with each listed shell and checks every objective passes.
+# The commands here are written in this file; lesson text is never executed.
+# Usage: dksh tests/verify-solutions.dksh      (exit 0 only if everything held)
+
+import "../src/content" as content
+import "./lablib" as lab
+
+const ROOT = "${sys.scriptDir()}/../curriculum"
+
+# Map every lesson id to its directory, across categories.
+fn lessonDirs() {
+	var out = {}
+	for (cat in file.list(ROOT)) {
+		if (path.type(path.join(ROOT, cat)) != "dir") { continue }
+		for (name in file.list(path.join(ROOT, cat))) {
+			if (path.type(path.join(ROOT, cat, name)) == "dir") { out[name] = path.join(ROOT, cat, name) }
+		}
+	}
+	return out
+}
+const DIRS = lessonDirs()
+
+# Solutions mirror each lesson's solution.md. Alternates prove the check
+# accepts different valid methods.
+const SOLUTIONS = {
+	"textools-001": [
+		"sort votes.txt > sorted.txt; sort votes.txt | uniq > colours.txt; sort votes.txt | uniq | wc -l > count.txt",
+		"sort votes.txt > sorted.txt; sort -u votes.txt > colours.txt; wc -l < colours.txt > count.txt",
+		"sort votes.txt > sorted.txt; sort -u votes.txt > colours.txt; sort -u votes.txt | grep -c '' > count.txt",
+	],
+	"first-steps-001": [
+		"echo My first command > first.txt",
+		"printf 'My first command\\n' > first.txt",
+		'echo "My first command" > first.txt',
+	],
+	"hidden-001": ["ls -a; cp .backup-note found.txt", "cat .backup-note > found.txt"],
+	"quoting-001": [
+		"cp \"meeting notes.txt\" \"meeting notes backup.txt\"",
+		"cp 'meeting notes.txt' 'meeting notes backup.txt'",
+	],
+	"globbing-001": [
+		"ls fruit-* > list.txt; echo fruit-* > expanded.txt",
+		"ls fruit-*.txt > list.txt; echo fruit-*.txt > expanded.txt",
+	],
+	"permissions-002": [
+		"chmod 755 run.sh; chmod 664 shared.txt; chmod 600 private.key; chmod 640 report.txt",
+		"chmod a+x run.sh; chmod o-w shared.txt; chmod go-r private.key; chmod o-r report.txt",
+	],
+	"find-001": [
+		"find var -name incident.log; cp var/log/app/web/archive/2026/incident.log found-incident.log",
+		'cp "$(find var -name incident.log)" found-incident.log',
+	],
+	"permissions-001": [
+		"cp note.txt secret.txt; chmod 600 secret.txt; ls -l secret.txt",
+		"cp note.txt secret.txt; chmod u=rw,go= secret.txt",
+	],
+	"terminal-001": [
+		"cat welcome.txt; echo lantern > reply.txt; cat reply.txt",
+		"printf 'lantern\\n' > reply.txt",
+	],
+	"paths-001": [
+		"mkdir -p projects/website/css projects/docs; touch projects/website/index.html projects/website/css/style.css; echo 'Start here.' > projects/docs/readme.txt; ls -R projects",
+		"mkdir -p projects/website/css; mkdir projects/docs; cd projects/website; touch index.html; cd css; touch style.css; cd ../../docs; echo 'Start here.' > readme.txt",
+	],
+	"redirection-001": [
+		"grep ERROR service.log > errors.txt; grep -c ERROR service.log > count.txt",
+		"grep ERROR service.log | tee errors.txt | wc -l > count.txt",
+	],
+}
+
+# Wrong attempts that must NOT pass every objective.
+const WRONG = {
+	"textools-001": ["sort votes.txt > sorted.txt; uniq votes.txt > colours.txt; uniq votes.txt | wc -l > count.txt", "sort votes.txt > sorted.txt; sort -u votes.txt > colours.txt; sort votes.txt | wc -l > count.txt"],
+	"first-steps-001": ["echo -n My first command > first.txt", "echo my first command > first.txt", "echo My first command"],
+	"hidden-001": ["cp readme.txt found.txt", "echo 'Code word: harbor' > found.txt; echo extra >> found.txt"],
+	"quoting-001": ["cp meeting notes.txt meeting notes backup.txt"],
+	"globbing-001": ["ls > list.txt; echo fruit-* > expanded.txt", "ls 'fruit-*' > list.txt; echo 'fruit-*' > expanded.txt"],
+	"permissions-002": ["chmod 777 run.sh shared.txt private.key report.txt", "chmod +x run.sh"],
+	"find-001": ["cp var/log/app/db/incident.log.bak found-incident.log", "cp var/log/app/db/incidents.log found-incident.log"],
+	"permissions-001": ["cp note.txt secret.txt", "echo wrong > secret.txt; chmod 600 secret.txt"],
+	"terminal-001": ["echo -n lantern > reply.txt", "echo 'Secret word: lantern' > reply.txt"],
+	"paths-001": ["touch index.html style.css; echo 'Start here.' > readme.txt"],
+	"redirection-001": ["grep -i error service.log > errors.txt; grep -ci error service.log > count.txt"],
+}
+
+# Evaluate one check against workspace `ws`: "pass", "fail" or "error: ...".
+fn evalCheck(c, ws) {
+	var p = path.join(ws, c.path)
+	var st = path.stat(p, {follow: false})
+	if (st == null || st.type != "file") { return "fail" }
+	if (c.type == "file_exists") { return "pass" }
+	if (c.type == "file_mode") { return st.perms == c.mode ? "pass" : "fail" }
+	if (c.type == "file_contents") { return file.read(p) == c.text ? "pass" : "fail" }
+	return "error: unknown check"
+}
+
+fn allPass(m, ws) {
+	for (o in m.objectives) {
+		if (evalCheck(o.check, ws) != "pass") { return false }
+	}
+	return true
+}
+
+var failures = 0
+fn check(ok, what) {
+	print("${ok ? "ok  " : "FAIL"} ${what}\n")
+	if (!ok) { failures += 1 }
+}
+
+for (id in list.keys(SOLUTIONS)) {
+	var dir = DIRS[id] orelse path.join(ROOT, "missing", id)
+	var loaded = content.loadLesson(dir)
+	check(loaded.ok, "${id}: manifest loads ${loaded.errors}")
+	if (!loaded.ok) { continue }
+	var m = loaded.lesson
+
+	check(!allPass(m, lab.workspace(dir, m)), "${id}: starting state does not pass")
+
+	for (shell in m.lesson.shells) {
+		var i = 0
+		for (s in SOLUTIONS[id]) {
+			var ws = lab.workspace(dir, m)
+			var r = lab.runInLab(shell, s, ws)
+			check(r.status == 0 && allPass(m, ws), "${id}: solution ${i} passes with ${shell} (status ${r.status} ${r.err})")
+			i += 1
+		}
+		for (w in WRONG[id] orelse []) {
+			var ws = lab.workspace(dir, m)
+			lab.runInLab(shell, w, ws)
+			check(!allPass(m, ws), "${id}: wrong attempt rejected with ${shell}: ${w}")
+		}
+	}
+}
+
+# Every lesson directory must be covered above.
+for (name in list.keys(DIRS)) {
+	check(list.contains(list.keys(SOLUTIONS), name), "${name}: has a verified solution entry")
+}
+var pack = []
+for (name in list.keys(DIRS)) { var r = content.loadLesson(DIRS[name]) ; if (r.ok) { list.push(pack, r.lesson) } }
+check(content.validatePack(pack) == [], "pack: ids and prerequisites consistent")
+print("${failures} failure(s)\n")
+exit(failures == 0 ? 0 : 1)

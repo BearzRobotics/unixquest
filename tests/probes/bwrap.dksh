@@ -1,0 +1,8 @@
+# Probe: bubblewrap through an argv array; host canary must be invisible, net absent.
+var canary = file.tempDir()
+file.write(path.join(canary, "host-canary"), "x")
+var cmd = ["--unshare-all", "--die-with-parent", "--ro-bind", "/usr", "/usr", "--symlink", "usr/bin", "/bin",
+  "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64", "--proc", "/proc", "--dev", "/dev",
+  "--tmpfs", "/tmp", "--chdir", "/tmp", "--"]
+var r = capture(bwrap @cmd sh -c 'ls /tmp; ls /home 2>&1; id -u; cat /proc/net/dev | wc -l')
+print("status=${r.status}\n${r.out}\n${r.err}\n")

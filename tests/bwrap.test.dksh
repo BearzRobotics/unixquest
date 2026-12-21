@@ -1,0 +1,178 @@
+# Tests for src/bwrap.dksh. Refusal paths use a fake host that records every
+# command it is asked to run, so nothing here starts a process except the one
+# test that probes this machine's real bubblewrap (it needs bwrap installed).
+import "../src/bwrap" as bw
+
+# A host where everything is fine; tests break one thing at a time.
+fn goodHost() {
+	var h = {runs: [], platform: "linux", root: false, bwrap: "/usr/bin/bwrap", timeout: "/usr/bin/timeout",
+		version: "bubblewrap 0.11.1", canaryVisible: false, env: "PATH=/usr/bin:/bin\nHOME=/tmp\nTERM=dumb\nPWD=/tmp\n",
+		net: "Inter-|   Receive\n face |bytes\n    lo: 0 0\n", nestedUserns: false, versionStatus: 0,
+		routes: "Iface\tDestination\tGateway\tFlags\n", routesStatus: 0}
+	h["fns"] = {
+		platform: fn() { return h.platform },
+		isRoot: fn() { return h.root },
+		which: fn(name) { return name == "bwrap" ? h.bwrap : (name == "timeout" ? h.timeout : null) },
+		canaryDir: fn() { return file.tempDir() },
+		writeCanary: fn(p) { file.write(p, "x") },
+		run: fn(argv) {
+			list.push(h.runs, argv)
+			if (argv[1] == "--version") { return {out: h.version, err: "", status: h.versionStatus} }
+			var i = 0
+			for (k in 0..len(argv)) { if (argv[k] == "--") { i = k + 1 } }
+			var prog = argv[i]
+			if (prog == "/usr/bin/test") { return {out: "", err: "", status: h.canaryVisible ? 1 : 0} }
+			if (prog == "/usr/bin/env") { return {out: h.env, err: "", status: 0} }
+			if (prog == "/usr/bin/cat" && argv[len(argv) - 1] == "/proc/net/route") { return {out: h.routes, err: "", status: h.routesStatus} }
+			if (prog == "/usr/bin/cat") { return {out: h.net, err: "", status: 0} }
+			if (prog == "/usr/bin/unshare") { return {out: "", err: "", status: h.nestedUserns ? 0 : 1} }
+			return {out: "", err: "unexpected", status: 99}
+		}
+	}
+	return h
+}
+
+fn probeWith(h) { return bw.BwrapBackend(h.fns).probe() }
+
+test "version parsing and comparison" {
+	assert(bw.parseVersion("bubblewrap 0.11.1") == [0, 11, 1])
+	assert(bw.parseVersion("nonsense") == null)
+	assert(bw.atLeast([0, 8, 0], [0, 8, 0]))
+	assert(bw.atLeast([1, 0, 0], [0, 8, 0]))
+	assert(!bw.atLeast([0, 7, 9], [0, 8, 0]))
+	assert(!bw.atLeast([0, 4, 3], [0, 8, 0]))
+}
+
+test "a host with every protection is accepted" {
+	var h = goodHost()
+	var r = probeWith(h)
+	assert(r.status == "ok", json.stringify(r))
+	assert(r.data.backend == "bubblewrap")
+}
+
+test "no bubblewrap means unavailable and nothing is run" {
+	var h = goodHost()
+	h["bwrap"] = null
+	var r = probeWith(h)
+	assert(r.status == "unavailable")
+	assert(text.contains(r.diagnostics[0], "not installed"), r.diagnostics[0])
+	assert(len(h.runs) == 0)
+}
+
+test "refuses on a non-Linux host and when run as root, running nothing" {
+	var h = goodHost()
+	h["platform"] = "freebsd"
+	assert(probeWith(h).status == "unavailable")
+	assert(len(h.runs) == 0)
+	var g = goodHost()
+	g["root"] = true
+	var r = probeWith(g)
+	assert(r.status == "unavailable")
+	assert(text.contains(r.diagnostics[0], "root"))
+	assert(len(g.runs) == 0)
+}
+
+test "an old or unreadable bubblewrap is refused" {
+	var h = goodHost()
+	h["version"] = "bubblewrap 0.4.1"
+	var r = probeWith(h)
+	assert(r.status == "unavailable" && text.contains(r.diagnostics[0], "too old"), json.stringify(r))
+	var g = goodHost()
+	g["version"] = "who knows"
+	assert(probeWith(g).status == "unavailable")
+	var f = goodHost()
+	f["versionStatus"] = 1
+	assert(probeWith(f).status == "unavailable")
+}
+
+test "a missing timeout program is refused" {
+	var h = goodHost()
+	h["timeout"] = null
+	var r = probeWith(h)
+	assert(r.status == "unavailable" && text.contains(r.diagnostics[0], "timeout"))
+}
+
+test "each failed self-test check refuses" {
+	var a = goodHost()
+	a["canaryVisible"] = true
+	assert(text.contains(probeWith(a).diagnostics[0], "host file"))
+	var b = goodHost()
+	b["env"] = "PATH=/usr/bin\nSECRET_TOKEN=abc\n"
+	assert(text.contains(probeWith(b).diagnostics[0], "environment"))
+	var c = goodHost()
+	c["net"] = "Inter-|\n face |\n    lo: 0\n  eth0: 5 5\n"
+	assert(text.contains(probeWith(c).diagnostics[0], "network"))
+	var e = goodHost()
+	e["routes"] = "Iface\tDestination\tGateway\tFlags\neth0\t00000000\t0101A8C0\t0003\n"
+	assert(text.contains(probeWith(e).diagnostics[0], "route"))
+	var f = goodHost()
+	f["routesStatus"] = 1
+	assert(probeWith(f).status == "unavailable")
+	var d = goodHost()
+	d["nestedUserns"] = true
+	assert(text.contains(probeWith(d).diagnostics[0], "user namespaces"))
+	for (x in [a, b, c, d, e, f]) { assert(probeWith(x).status == "unavailable") }
+}
+
+test "a sandbox that cannot start is unavailable, not ok" {
+	var h = goodHost()
+	var inner = h.fns.run
+	h.fns["run"] = fn(argv) {
+		if (argv[1] == "--version") { return inner(argv) }
+		return {out: "", err: "No permissions to create a new namespace", status: 1}
+	}
+	var r = probeWith(h)
+	assert(r.status == "unavailable", json.stringify(r))
+}
+
+test "the sandbox flags carry the required protections" {
+	var a = bw.baseArgs([])
+	for (flag in ["--unshare-all", "--unshare-user", "--disable-userns", "--assert-userns-disabled",
+		"--die-with-parent", "--new-session", "--clearenv"]) {
+		assert(list.contains(a, flag), flag)
+	}
+	# Only /usr is bound from the host, read-only; nothing writable from the host.
+	assert(!list.contains(a, "--bind"))
+	assert(!list.contains(a, "--share-net"))
+	assert(!list.contains(a, "--dev-bind"))
+	var i = 0
+	for (k in 0..len(a)) { if (a[k] == "--ro-bind") { i = i + 1; assert(a[k + 1] == "/usr") } }
+	assert(i == 1)
+	var b = bw.baseArgs(["--chdir", "/x"])
+	assert(b[len(b) - 1] == "/x" && len(b) == len(a) + 2)
+}
+
+test "interactive, inspect and reset refuse unknown labs and run nothing" {
+	var h = goodHost()
+	var b = bw.BwrapBackend(h.fns, file.tempDir())
+	var r = b.interactive("x", "bash")
+	assert(r.status == "invalid" && r.lab == null)
+	assert(b.inspect("x", {op: "stat", path: "a"}).status == "invalid")
+	assert(b.reset("x").status == "invalid")
+	assert(len(h.runs) == 0)
+}
+
+test "this machine's real bubblewrap passes the probe (skipped if not installed)" {
+	if (sys.which("bwrap") == null) { print("skipped: bwrap is not installed\n") } else {
+		var r = bw.BwrapBackend().probe()
+		assert(r.status == "ok", json.stringify(r))
+	}
+}
+
+test "unconfigured kernel tunnel devices are not a network, but a real interface or a route is" {
+	for (name in ["sit0", "tunl0", "ip6tnl0", "gre0", "gretap0", "erspan0", "ip6gre0", "ip_vti0"]) {
+		var h = goodHost()
+		h["net"] = "Inter-|\n face |\n    lo: 0 0\n  ${name}: 0 0\n"
+		assert(probeWith(h).status == "ok", "${name} should be tolerated: ${json.stringify(probeWith(h))}")
+	}
+	for (name in ["eth0", "wlan0", "enp3s0", "wg0", "tun0", "tap0", "sit0x", "bridge0", "docker0", "veth1"]) {
+		var h = goodHost()
+		h["net"] = "Inter-|\n face |\n    lo: 0 0\n  ${name}: 5 5\n"
+		assert(probeWith(h).status == "unavailable", "${name} must be refused")
+	}
+	# A tolerated tunnel device with a route is still refused.
+	var r = goodHost()
+	r["net"] = "Inter-|\n face |\n    lo: 0 0\n  sit0: 0 0\n"
+	r["routes"] = "Iface\tDestination\nsit0\t00000000\n"
+	assert(probeWith(r).status == "unavailable")
+}

@@ -1,0 +1,10 @@
+# Probe: argument arrays built from runtime DATA (not literals) are passed
+# without re-splitting or shell interpretation.
+# Expected: "[a b]", "[$(touch PWNED)]", "[; echo x]", "pwned=false".
+var d = file.tempDir()
+var f = path.join(d, "in")
+sh -c 'printf "%s\n" "a b" "\$(touch PWNED)" "; echo x" > "$1"' sh $f
+var args = file.lines(f) |> list.collect()
+var r = capture(printf '[%s]\n' @args)
+print(r.out + "\n")
+print("pwned=${exists("PWNED")}\n")

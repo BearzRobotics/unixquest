@@ -1,0 +1,33 @@
+schema_version = 1
+
+[lesson]
+id = "terminal-001"
+title = "Meet the terminal"
+category = "fundamentals"
+revision = 1
+difficulty = 1
+xp = 50
+estimated_minutes = 10
+shells = ["bash", "dksh"]
+prerequisites = ["first-steps-001"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+
+[[fixtures]]
+source = "welcome.txt"
+path = "welcome.txt"
+mode = "0644"
+
+[[objectives]]
+id = "reply-exists"
+description = "Create a file named reply.txt."
+check = { type = "file_exists", path = "reply.txt" }
+
+[[objectives]]
+id = "reply-has-word"
+description = "Make reply.txt contain only the secret word from welcome.txt, followed by a newline."
+check = { type = "file_contents", path = "reply.txt", text = "lantern\n" }

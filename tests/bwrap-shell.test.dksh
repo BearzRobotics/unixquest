@@ -1,0 +1,274 @@
+# Unit tests for BwrapBackend.interactive using an injected host: no terminal and
+# no sandbox are started here. They check refusals, the exact command line, how
+# the outcome is classified, and that the terminal is restored on every path.
+# The real thing is tested with a pseudo-terminal in tests/bwrap-shell-pty.test.dksh.
+import "../src/bwrap" as bw
+
+fn fx(p, mode = "0644", body = "x") { return {path: p, mode: mode, content: body} }
+
+# A host recording everything. `outcome` decides what the fake shell "did".
+fn world(outcome = null, term = "xterm-256color", dkshPath = "/usr/bin/dksh") {
+	var top = file.tempDir()
+	var rec = {attached: [], restored: [], statusPaths: [], tty: true, state: "500:5:bf:8a3b", outcome: outcome, term: term, throwIt: false, tasks: 1000}
+	var h = bw.realHost()
+	h["isTerminal"] = fn() { return rec.tty }
+	h["ttyState"] = fn() { return rec.state }
+	h["termName"] = fn() { return rec.term }
+	h["taskCount"] = fn() { return rec.tasks }
+	h["dkshExe"] = fn() { return dkshPath }
+	h["restoreTerminal"] = fn(saved) { list.push(rec.restored, saved); return 0 }
+	h["attach"] = fn(argv, statusPath) {
+		list.push(rec.attached, argv)
+		list.push(rec.statusPaths, statusPath)
+		if (rec.throwIt) { error("the launch exploded") }
+		if (rec.outcome == "@binary") { sh -c 'printf "{ \"exit-code\": 0 }\377\376" > "$1"' sh ${statusPath} }
+		else if (rec.outcome != null) { file.write(statusPath, rec.outcome) }
+		return 0
+	}
+	var b = bw.BwrapBackend(h, path.join(top, "labs"))
+	b.probeDone = true
+	var lab = b.create({network: false, root: false}).lab
+	assert(b.setup(lab, [fx("a.txt")]).status == "ok")
+	return {b: b, lab: lab, rec: rec, top: top}
+}
+
+fn code(n) { return "{ \"child-pid\": 5 }\n{ \"exit-code\": ${n} }\n" }
+
+test "refuses unknown labs, shells and labs that are not set up, running nothing" {
+	var w = world(code(0))
+	for (id in ["../x", "/tmp", "0123456789abcdef", null, 5]) { assert(w.b.interactive(id, "bash").status == "invalid") }
+	for (sh in ["zsh", "bash; rm -rf /", "", null, "/bin/sh"]) { assert(w.b.interactive(w.lab, sh).status == "invalid") }
+	var fresh = w.b.create({network: false, root: false}).lab
+	assert(w.b.interactive(fresh, "bash").status == "invalid")
+	assert(len(w.rec.attached) == 0 && len(w.rec.restored) == 0)
+}
+
+test "without a terminal or terminal settings it refuses and starts nothing" {
+	var w = world(code(0))
+	w.rec.tty = false
+	var r = w.b.interactive(w.lab, "bash")
+	assert(r.status == "unavailable" && text.contains(r.diagnostics[0], "terminal"), json.stringify(r))
+	w.rec.tty = true
+	w.rec.state = null
+	var r2 = w.b.interactive(w.lab, "bash")
+	assert(r2.status == "unavailable" && text.contains(r2.diagnostics[0], "restored"), json.stringify(r2))
+	assert(len(w.rec.attached) == 0 && len(w.rec.restored) == 0)
+}
+
+test "a failed sandbox check refuses to start a shell" {
+	var w = world(code(0))
+	w.b.probeError = "bubblewrap is missing (simulated)"
+	var r = w.b.interactive(w.lab, "bash")
+	assert(r.status == "unavailable", json.stringify(r))
+	assert(len(w.rec.attached) == 0)
+}
+
+test "the command line carries every protection and no untrusted text in the script" {
+	var w = world(code(0))
+	assert(w.b.interactive(w.lab, "bash").status == "ok")
+	var a = w.rec.attached[0]
+	assert(text.endsWith(a[0], "/bash") && a[1] == "-c" && a[3] == "bash")
+	# The wrapper is fixed text: it names no path, id or limit value itself.
+	var script = a[2]
+	assert(!text.contains(script, w.lab) && !text.contains(script, w.top) && !text.contains(script, "2097152"))
+	assert(a[4] == "2097152" && a[5] == "65536" && a[6] == "3600")
+	assert(a[7] == "1512", "process limit is the user's task count plus 512, got ${a[7]}")
+	assert(a[8] == w.rec.statusPaths[0] && text.endsWith(a[8], "/status.json"))
+	assert(a[9] == "timeout" && a[10] == "--foreground" && a[11] == "-s" && a[12] == "KILL" && a[13] == "14400")
+	for (flag in ["--unshare-all", "--unshare-user", "--disable-userns", "--assert-userns-disabled", "--die-with-parent", "--new-session", "--clearenv", "--json-status-fd"]) {
+		assert(list.contains(a, flag), flag)
+	}
+	assert(!list.contains(a, "--share-net") && !list.contains(a, "--dev-bind"))
+	# Exactly one writable bind: the workspace.
+	var writable = []
+	for (i in 0..len(a)) { if (a[i] == "--bind") { list.push(writable, a[i + 1]) } }
+	assert(len(writable) == 1 && text.endsWith(writable[0], "/work") && text.startsWith(writable[0], path.join(w.top, "labs", w.lab)))
+	assert(a[len(a) - 5] == "--" || list.contains(a, "--"))
+	assert(a[len(a) - 4] == "/usr/bin/bash" && a[len(a) - 1] == "-i")
+	var env = []
+	for (i in 0..len(a)) { if (a[i] == "--setenv") { list.push(env, a[i + 1]) } }
+	for (name in env) { assert(list.contains(["PATH", "HOME", "TERM", "PS1", "HISTFILE", "XDG_STATE_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME"], name), "unexpected variable ${name}") }
+	var vars = {}
+	for (i in 0..len(a)) { if (a[i] == "--setenv") { vars[a[i + 1]] = a[i + 2] } }
+	assert(vars["HISTFILE"] == "/dev/null")
+	for (name in ["XDG_STATE_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME"]) { assert(text.startsWith(vars[name] orelse "", "/tmp/"), name) }
+	assert(vars["HOME"] == "/work" && vars["PS1"] == "lab$ ")
+	# Per-user state never lands in the workspace.
+	for (i in 0..len(a)) { if (a[i] == "--setenv" && text.startsWith(a[i + 1], "XDG_")) { assert(text.startsWith(a[i + 2], "/tmp/"), a[i + 1]) } }
+}
+
+test "the dksh shell gets the dksh binary read-only and nothing else extra" {
+	var w = world(code(0), "xterm", "/opt/odd place/dksh")
+	assert(w.b.interactive(w.lab, "dksh").status == "ok")
+	var a = w.rec.attached[0]
+	var roBinds = []
+	for (i in 0..len(a)) { if (a[i] == "--ro-bind") { list.push(roBinds, a[i + 1]) } }
+	assert(list.contains(roBinds, "/opt/odd place/dksh") && list.contains(roBinds, "/usr") && len(roBinds) == 2)
+	assert(a[len(a) - 2] == "/dksh" && a[len(a) - 1] == "-i")
+}
+
+test "TERM is passed only when it is a plain terminal name" {
+	for (pair in [["xterm-256color", "xterm-256color"], ["linux", "linux"], ["", "dumb"], ["x; rm -rf /", "dumb"], ["a b", "dumb"], [text.repeat("x", 80), "dumb"], ['$(touch PWNED)', "dumb"], ['`touch PWNED`', "dumb"], ["ünï", "dumb"]]) {
+		var w = world(code(0), pair[0])
+		assert(w.b.interactive(w.lab, "bash").status == "ok")
+		var a = w.rec.attached[0]
+		var seen = null
+		for (i in 0..len(a)) { if (a[i] == "--setenv" && a[i + 1] == "TERM") { seen = a[i + 2] } }
+		assert(seen == pair[1], "TERM ${json.stringify(pair[0])} became ${json.stringify(seen)}")
+	}
+	# Hostile values are single-quoted above so that dksh does not run them while
+	# reading this file; nothing may have been run by the backend either.
+	assert(path.type("PWNED") == null, "a TERM value was executed")
+}
+
+test "outcomes: exit, Ctrl-C and kill are told apart; the terminal is restored each time" {
+	for (c in [{n: 0, ended: "exit"}, {n: 1, ended: "exit"}, {n: 2, ended: "exit"}, {n: 130, ended: "interrupted"}, {n: 137, ended: "killed"}]) {
+		var w = world(code(c.n))
+		var r = w.b.interactive(w.lab, "bash")
+		assert(r.status == "ok" && r.data.ended == c.ended && r.data.code == c.n, "${c.n}: ${json.stringify(r)}")
+		assert(w.rec.restored == ["500:5:bf:8a3b"], "terminal not restored exactly once")
+		assert(path.type(w.rec.statusPaths[0]) == null, "status file left behind")
+	}
+}
+
+test "a missing, forged or malformed status is an error, never a quiet success" {
+	var cases = [
+		{name: "no status file", out: null},
+		{name: "start failure (no exit code)", out: "{ \"child-pid\": 5 }\n"},
+		{name: "empty", out: ""},
+		{name: "garbage", out: "not json"},
+		{name: "exit code too long", out: "{ \"exit-code\": 12345 }"},
+		{name: "negative", out: "{ \"exit-code\": -1 }"},
+		{name: "huge file", out: text.repeat("x", 9000)},
+		{name: "valid code hidden behind padding", out: "${text.repeat(" ", 5000)}{ \"exit-code\": 0 }"},
+		{name: "not utf-8", out: "@binary"}
+	]
+	for (c in cases) {
+		var w = world(c.out)
+		var r = w.b.interactive(w.lab, "bash")
+		assert(r.status == "error" && r.data == null, "${c.name}: ${json.stringify(r)}")
+		assert(w.rec.restored == ["500:5:bf:8a3b"], "${c.name}: terminal not restored")
+	}
+}
+
+test "if launching throws, the terminal is still restored and the result is an error" {
+	var w = world(code(0))
+	w.rec.throwIt = true
+	var r = w.b.interactive(w.lab, "bash")
+	assert(r.status == "error", json.stringify(r))
+	assert(w.rec.restored == ["500:5:bf:8a3b"])
+	assert(path.type(w.rec.statusPaths[0]) == null)
+	# The lab is still usable afterwards.
+	w.rec.throwIt = false
+	assert(w.b.interactive(w.lab, "bash").status == "ok")
+}
+
+test "an interrupt while the shell runs is counted, and a failing exit becomes interrupted" {
+	var w = world(code(1))
+	var h = w.b.host
+	var inner = h.attach
+	h["attach"] = fn(argv, statusPath) {
+		var r = inner(argv, statusPath)
+		sh -c 'kill -INT $PPID'
+		return r
+	}
+	var r = w.b.interactive(w.lab, "bash")
+	assert(r.status == "ok" && r.data.ended == "interrupted", json.stringify(r))
+	assert(w.rec.restored == ["500:5:bf:8a3b"])
+}
+
+test "Ctrl-C that kills bubblewrap before it records a code is 'interrupted', not a failure" {
+	var w = world(null)
+	var h = w.b.host
+	var inner = h.attach
+	h["attach"] = fn(argv, statusPath) {
+		var r = inner(argv, statusPath)
+		file.write(statusPath, "{ \"child-pid\": 5 }\n")
+		sh -c 'kill -INT $PPID'
+		return 130
+	}
+	var r = w.b.interactive(w.lab, "bash")
+	assert(r.status == "ok" && r.data.ended == "interrupted" && r.data.code == 130, json.stringify(r))
+	assert(w.rec.restored == ["500:5:bf:8a3b"])
+	# Without any interrupt the same status file is a failure.
+	var w2 = world("{ \"child-pid\": 5 }\n")
+	assert(w2.b.interactive(w2.lab, "bash").status == "error")
+}
+
+test "the limit wrapper fails closed: if a limit cannot be applied the command never runs" {
+	var w = world(code(0))
+	assert(w.b.interactive(w.lab, "bash").status == "ok")
+	var a = w.rec.attached[0]
+	var script = a[2]
+	for (u in ["-v", "-f", "-t", "-u", "-c"]) { assert(text.contains(script, "ulimit ${u} "), u) }
+	assert(text.contains(script, "|| exit 97"))
+	var marker = path.join(file.tempDir(), "ran")
+	# Lower the HARD limit below what the wrapper asks for, one limit at a time, so
+	# applying that limit fails. (-c cannot be provoked: lowering to 0 always works.)
+	for (lower in ["ulimit -v 100000", "ulimit -f 100", "ulimit -t 10"]) {
+		var argv = ["bash", "-c", "${lower}; exec \"$@\"", "bash", "bash", "-c", script, "bash", "2097152", "65536", "3600", "1000", path.join(file.tempDir(), "st"), "touch", marker]
+		var r = capture(@argv)
+		assert(r.status == 97, "${lower}: status ${r.status}: ${r.err}")
+		assert(path.type(marker) == null, "${lower}: the command ran although a limit could not be applied")
+	}
+	# And with limits that can be applied, the command does run.
+	var ok = ["bash", "-c", script, "bash", "2097152", "65536", "3600", "1000", path.join(file.tempDir(), "st2"), "touch", marker]
+	assert(capture(@ok).status == 0 && path.type(marker) == "file")
+	# The process limit is clamped to the user's hard limit: tighter, never weaker,
+	# and never a refusal just because the hard limit is lower than we asked.
+	var small = ["bash", "-c", "ulimit -u 120; exec \"$@\"", "bash", "bash", "-c", script, "bash", "2097152", "65536", "3600", "5000", path.join(file.tempDir(), "st3"), "bash", "-c", "ulimit -u; ulimit -Hu"]
+	var c = capture(@small)
+	assert(c.status == 0, "status ${c.status}: ${c.err}")
+	assert(text.lines(c.out)[0] == "120", "the limit should have been clamped to 120: ${c.out}")
+	var wide = ["bash", "-c", script, "bash", "2097152", "65536", "3600", "777", path.join(file.tempDir(), "st4"), "bash", "-c", "ulimit -u"]
+	assert(text.trim(capture(@wide).out) == "777")
+}
+
+test "without a way to count processes, or without bash, nothing starts" {
+	var w = world(code(0))
+	w.rec.tasks = null
+	var r = w.b.interactive(w.lab, "bash")
+	assert(r.status == "unavailable" && text.contains(r.diagnostics[0], "process limit"), json.stringify(r))
+	assert(len(w.rec.attached) == 0 && len(w.rec.restored) == 0)
+	w.rec.tasks = 1000
+	var h = w.b.host
+	var real = h.which
+	h["which"] = fn(name) { return name == "bash" ? null : real(name) }
+	var r2 = w.b.interactive(w.lab, "bash")
+	assert(r2.status == "unavailable" && text.contains(r2.diagnostics[0], "bash"), json.stringify(r2))
+	assert(len(w.rec.attached) == 0)
+}
+
+test "the process limit caps a real fork bomb inside the lab and spares the host (skipped without bwrap)" {
+	if (sys.which("bwrap") == null) { print("skipped: bwrap is not installed\n") } else {
+		var top = file.tempDir()
+		var rec = {argv: null}
+		var h = bw.realHost()
+		h["isTerminal"] = fn() { return true }
+		h["ttyState"] = fn() { return "500:5:bf:8a3b" }
+		h["restoreTerminal"] = fn(saved) { return 0 }
+		h["attach"] = fn(argv, statusPath) { rec.argv = argv ; return 0 }
+		var b = bw.BwrapBackend(h, path.join(top, "labs"))
+		b.probeDone = true
+		b.taskHeadroom = 60
+		var lab = b.create({network: false, root: false}).lab
+		assert(b.setup(lab, [fx("a.txt")]).status == "ok")
+		b.interactive(lab, "bash")
+		# Same wrapper and sandbox line, but the payload is a bounded fork bomb.
+		var a = rec.argv
+		var cut = 0
+		for (i in 0..len(a)) { if (a[i] == "--") { cut = i } }
+		var bomb = a[0..cut] + ["--", "/usr/bin/timeout", "-s", "KILL", "8", "/usr/bin/bash", "-c", "while :; do sleep 9.37 & done 2>/dev/null"]
+		var script = 'p=$(date +%s); "$@" >/dev/null 2>&1 & job=$!; sleep 3; n=$(pgrep -f -x "sleep 9.37" | wc -l); /usr/bin/true && echo host-fork-ok; kill -KILL $job 2>/dev/null; wait $job 2>/dev/null; echo alive=$n'
+		var run = ["sh", "-c", script, "sh"] + bomb
+		var r = capture(@run)
+		assert(text.contains(r.out, "host-fork-ok"), r.out)
+		var m = regex('alive=([0-9]+)').match(r.out)
+		assert(m != null, r.out)
+		var alive = int(m[1])
+		assert(alive >= 20 && alive <= 90, "the bomb should be held near the 60 headroom, got ${alive}")
+		sleep 10
+		assert(capture(pgrep -f -x "sleep 9.37").status != 0, "bomb processes were left behind")
+		b.close(lab)
+	}
+}

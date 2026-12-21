@@ -1,0 +1,273 @@
+# unixquest content loader: lesson pack schema v1 (docs/LESSON-FORMAT.md).
+#
+# Pure validation never runs lesson content and never touches a lab. Every
+# function returns data; errors are strings of the form "where: message".
+# Verified against dksh 0.16.0-alpha.5 (docs/DKSH-COMPATIBILITY.md).
+
+const MAX_MANIFEST_BYTES = 65536
+const MAX_TEXT_BYTES = 262144
+const MAX_FIXTURES = 64
+const MAX_OBJECTIVES = 64
+const SLUG = regex('^[a-z0-9]+(-[a-z0-9]+)*$')
+const MODE = regex('^0[0-7]{3}$')
+const SHELLS = ["bash", "dksh"]
+const CHECKS = {
+	file_exists:   ["type", "path"],
+	file_mode:     ["type", "path", "mode"],
+	file_contents: ["type", "path", "text"],
+}
+
+fn keysOf(m) { return list.keys(m) }
+
+# Reject keys outside `allowed` and report missing `required` ones.
+fn checkKeys(m, allowed, required, where, errs) {
+	for (k in keysOf(m)) {
+		if (!list.contains(allowed, k)) { list.push(errs, "${where}: unknown field `${k}`") }
+	}
+	for (k in required) {
+		if (!list.contains(keysOf(m), k)) { list.push(errs, "${where}: missing field `${k}`") }
+	}
+}
+
+fn isSlug(v) { return type(v) == "string" && len(v) <= 64 && SLUG.test(v) }
+
+# A pack path: relative, slash separated, no empty, dot or dot-dot parts.
+pub fn safeRelPath(p) {
+	if (type(p) != "string" || p == "" || len(p) > 255) { return false }
+	if (text.startsWith(p, "/") || text.contains(p, "\\") || text.contains(p, "\0")) { return false }
+	for (part in text.split(p, "/")) {
+		if (part == "" || part == "." || part == "..") { return false }
+	}
+	return true
+}
+
+fn checkPath(v, where, errs) {
+	if (!safeRelPath(v)) { list.push(errs, "${where}: unsafe or invalid path") }
+}
+
+fn needString(m, key, where, errs) {
+	var v = m[key] orelse null
+	if (v == null) { return }
+	if (type(v) != "string" || v == "") { list.push(errs, "${where}.${key}: must be a nonempty string") }
+}
+
+fn needInt(m, key, lo, hi, where, errs) {
+	var v = m[key] orelse null
+	if (v == null) { return }
+	if (type(v) != "int" || v < lo || v > hi) { list.push(errs, "${where}.${key}: must be an integer from ${lo} to ${hi}") }
+}
+
+fn checkTable(m, key, errs) {
+	var v = m[key] orelse null
+	if (v != null && type(v) != "map") { list.push(errs, "${key}: must be a table") ; return false }
+	return v != null
+}
+
+fn checkObjective(o, i, ids, errs) {
+	var where = "objectives[${i}]"
+	if (type(o) != "map") { list.push(errs, "${where}: must be a table") ; return }
+	checkKeys(o, ["id", "description", "check"], ["id", "description", "check"], where, errs)
+	if (list.contains(keysOf(o), "id")) {
+		if (!isSlug(o.id)) { list.push(errs, "${where}.id: must be a lowercase slug") }
+		else if (list.contains(ids, o.id)) { list.push(errs, "${where}.id: duplicate objective id `${o.id}`") }
+		else { list.push(ids, o.id) }
+	}
+	needString(o, "description", where, errs)
+	var c = o["check"] orelse null
+	if (c == null) { return }
+	if (type(c) != "map") { list.push(errs, "${where}.check: must be an inline table") ; return }
+	var ty = c["type"] orelse null
+	if (type(ty) != "string" || !list.contains(keysOf(CHECKS), ty)) {
+		list.push(errs, "${where}.check.type: unknown check type")
+		return
+	}
+	checkKeys(c, CHECKS[ty], CHECKS[ty], "${where}.check", errs)
+	if (list.contains(keysOf(c), "path")) { checkPath(c.path, "${where}.check.path", errs) }
+	if (ty == "file_mode" && list.contains(keysOf(c), "mode")) {
+		if (type(c.mode) != "string" || !MODE.test(c.mode)) {
+			list.push(errs, "${where}.check.mode: must be a four-digit octal string such as \"0600\" with no special bits")
+		}
+	}
+	if (ty == "file_contents" && list.contains(keysOf(c), "text") && type(c.text) != "string") {
+		list.push(errs, "${where}.check.text: must be a string")
+	}
+}
+
+fn checkFixture(f, i, dests, errs) {
+	var where = "fixtures[${i}]"
+	if (type(f) != "map") { list.push(errs, "${where}: must be a table") ; return }
+	checkKeys(f, ["source", "path", "mode"], ["source", "path", "mode"], where, errs)
+	if (list.contains(keysOf(f), "source")) { checkPath(f.source, "${where}.source", errs) }
+	if (list.contains(keysOf(f), "path")) {
+		checkPath(f.path, "${where}.path", errs)
+		if (safeRelPath(f.path)) {
+			for (d in dests) {
+				# the same path, or one that is a parent directory of the other
+				if (d == f.path || text.startsWith(d, f.path + "/") || text.startsWith(f.path, d + "/")) {
+					list.push(errs, "${where}.path: conflicts with fixture path `${d}`")
+				}
+			}
+			list.push(dests, f.path)
+		}
+	}
+	if (list.contains(keysOf(f), "mode") && (type(f.mode) != "string" || !MODE.test(f.mode))) {
+		list.push(errs, "${where}.mode: must be a four-digit octal string such as \"0644\" with no special bits")
+	}
+}
+
+# Validate a parsed manifest (a map). Returns an array of error strings.
+pub fn validateManifest(m) {
+	var errs = []
+	if (type(m) != "map") { return ["manifest: must be a table"] }
+	checkKeys(m, ["schema_version", "lesson", "environment", "fixtures", "objectives"],
+		["schema_version", "lesson", "environment", "objectives"], "manifest", errs)
+	if (list.contains(keysOf(m), "schema_version") && (type(m.schema_version) != "int" || m.schema_version != 1)) {
+		list.push(errs, "schema_version: unsupported, must be exactly 1")
+		return errs
+	}
+
+	if (checkTable(m, "lesson", errs)) {
+		var l = m.lesson
+		checkKeys(l, ["id", "title", "category", "revision", "difficulty", "xp", "estimated_minutes", "shells", "prerequisites"],
+			["id", "title", "category", "revision", "difficulty", "xp", "estimated_minutes", "shells", "prerequisites"], "lesson", errs)
+		if (list.contains(keysOf(l), "id") && !isSlug(l.id)) { list.push(errs, "lesson.id: must be a lowercase ASCII slug") }
+		needString(l, "title", "lesson", errs)
+		needString(l, "category", "lesson", errs)
+		needInt(l, "revision", 1, 2147483647, "lesson", errs)
+		needInt(l, "difficulty", 1, 5, "lesson", errs)
+		needInt(l, "xp", 0, 1000000, "lesson", errs)
+		needInt(l, "estimated_minutes", 1, 100000, "lesson", errs)
+		var sh = l["shells"] orelse null
+		if (sh != null) {
+			if (type(sh) != "array" || len(sh) == 0) { list.push(errs, "lesson.shells: must be a nonempty list") }
+			else {
+				for (s in sh) {
+					if (type(s) != "string" || !list.contains(SHELLS, s)) { list.push(errs, "lesson.shells: unknown shell `${s}`") }
+				}
+				if (len(list.unique(sh)) != len(sh)) { list.push(errs, "lesson.shells: duplicate entry") }
+			}
+		}
+		var pr = l["prerequisites"] orelse null
+		if (pr != null) {
+			if (type(pr) != "array") { list.push(errs, "lesson.prerequisites: must be a list") }
+			else {
+				for (p in pr) {
+					if (!isSlug(p)) { list.push(errs, "lesson.prerequisites: invalid lesson id") }
+				}
+				if (len(list.unique(pr)) != len(pr)) { list.push(errs, "lesson.prerequisites: duplicate entry") }
+				if (list.contains(pr, l["id"] orelse "")) { list.push(errs, "lesson.prerequisites: a lesson cannot require itself") }
+			}
+		}
+	}
+
+	if (checkTable(m, "environment", errs)) {
+		var e = m.environment
+		checkKeys(e, ["backend", "profile", "network", "root"], ["backend", "profile", "network", "root"], "environment", errs)
+		if (list.contains(keysOf(e), "backend") && e.backend != "bubblewrap") { list.push(errs, "environment.backend: only `bubblewrap` is allowed in schema v1") }
+		if (list.contains(keysOf(e), "profile") && !isSlug(e.profile)) { list.push(errs, "environment.profile: must be a lowercase slug") }
+		if (list.contains(keysOf(e), "network") && e.network != false) { list.push(errs, "environment.network: must be false in schema v1") }
+		if (list.contains(keysOf(e), "root") && e.root != false) { list.push(errs, "environment.root: must be false in schema v1") }
+	}
+
+	var fx = m["fixtures"] orelse null
+	if (fx != null) {
+		if (type(fx) != "array") { list.push(errs, "fixtures: must be an array of tables") }
+		else {
+			if (len(fx) > MAX_FIXTURES) { list.push(errs, "fixtures: more than ${MAX_FIXTURES} entries") }
+			var dests = []
+			var i = 0
+			for (f in fx) { checkFixture(f, i, dests, errs) ; i += 1 }
+		}
+	}
+
+	var ob = m["objectives"] orelse null
+	if (ob != null) {
+		if (type(ob) != "array" || len(ob) == 0) { list.push(errs, "objectives: must be a nonempty array of tables") }
+		else {
+			if (len(ob) > MAX_OBJECTIVES) { list.push(errs, "objectives: more than ${MAX_OBJECTIVES} entries") }
+			var ids = []
+			var i = 0
+			for (o in ob) { checkObjective(o, i, ids, errs) ; i += 1 }
+		}
+	}
+	return errs
+}
+
+# Read a text file with a size bound; returns {text, error}.
+fn readBounded(p, limit) {
+	if (path.type(p) != "file") { return {text: null, error: "${path.base(p)}: missing or not a regular file"} }
+	var st = path.stat(p)
+	if (st.size > limit) { return {text: null, error: "${path.base(p)}: larger than ${limit} bytes"} }
+	try {
+		var t = file.read(p)
+		if (!text.isUtf8(t)) { return {text: null, error: "${path.base(p)}: not valid UTF-8"} }
+		return {text: t, error: null}
+	} catch (e) {
+		return {text: null, error: "${path.base(p)}: cannot be read"}
+	}
+}
+
+# Load and validate one lesson directory. Returns {ok, errors, lesson}.
+# Nothing in the pack is executed.
+pub fn loadLesson(dir) {
+	var errs = []
+	if (path.type(dir) != "dir") { return {ok: false, errors: ["${dir}: not a directory"], lesson: null} }
+	var mf = readBounded(path.join(dir, "lesson.toml"), MAX_MANIFEST_BYTES)
+	if (mf.error != null) { return {ok: false, errors: [mf.error], lesson: null} }
+	var m = null
+	try { m = toml.parse(mf.text) } catch (e) { return {ok: false, errors: ["lesson.toml: ${e.message}"], lesson: null} }
+	errs = validateManifest(m)
+	for (name in ["lesson.md", "hints.md", "solution.md"]) {
+		var r = readBounded(path.join(dir, name), MAX_TEXT_BYTES)
+		if (r.error != null) { list.push(errs, r.error) }
+	}
+	var fx = m["fixtures"] orelse []
+	if (type(fx) == "array") {
+		var i = 0
+		for (f in fx) {
+			if (type(f) == "map" && safeRelPath(f["source"] orelse null)) {
+				var src = path.join(dir, "fixtures", f.source)
+				var ty = path.type(src)
+				if (ty != "file") { list.push(errs, "fixtures[${i}].source: `${f.source}` is not a regular file under fixtures/ (found ${ty})") }
+				else if (path.stat(src).size > MAX_TEXT_BYTES) { list.push(errs, "fixtures[${i}].source: larger than ${MAX_TEXT_BYTES} bytes") }
+			}
+			i += 1
+		}
+	}
+	return {ok: len(errs) == 0, errors: errs, lesson: len(errs) == 0 ? m : null}
+}
+
+# Validate a set of loaded manifests: duplicate ids, unknown or cyclic
+# prerequisites. `lessons` is an array of manifests that passed validation.
+pub fn validatePack(lessons) {
+	var errs = []
+	var byId = {}
+	for (m in lessons) {
+		var id = m.lesson.id
+		if (list.contains(keysOf(byId), id)) { list.push(errs, "pack: duplicate lesson id `${id}`") }
+		byId[id] = m.lesson.prerequisites
+	}
+	for (id in keysOf(byId)) {
+		for (p in byId[id]) {
+			if (!list.contains(keysOf(byId), p)) { list.push(errs, "pack: lesson `${id}` requires unknown lesson `${p}`") }
+		}
+	}
+	# cycle search: depth-first, 0 = unseen, 1 = on the current path, 2 = done
+	var state = {}
+	var cyc = []
+	fn visit(id, trail) {
+		if ((state[id] orelse 0) == 2) { return }
+		if ((state[id] orelse 0) == 1) {
+			if (!list.contains(cyc, id)) { list.push(cyc, id) }
+			return
+		}
+		state[id] = 1
+		for (p in byId[id]) {
+			if (list.contains(keysOf(byId), p)) { visit(p, trail) }
+		}
+		state[id] = 2
+	}
+	for (id in keysOf(byId)) { visit(id, []) }
+	for (id in cyc) { list.push(errs, "pack: prerequisite cycle involving `${id}`") }
+	return errs
+}

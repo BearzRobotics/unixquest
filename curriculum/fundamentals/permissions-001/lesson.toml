@@ -1,0 +1,38 @@
+schema_version = 1
+
+[lesson]
+id = "permissions-001"
+title = "Protect the secret"
+category = "fundamentals"
+revision = 1
+difficulty = 1
+xp = 100
+estimated_minutes = 10
+shells = ["bash", "dksh"]
+prerequisites = ["terminal-001"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+
+[[fixtures]]
+source = "note.txt"
+path = "note.txt"
+mode = "0644"
+
+[[objectives]]
+id = "create-secret"
+description = "Copy note.txt to secret.txt."
+check = { type = "file_exists", path = "secret.txt" }
+
+[[objectives]]
+id = "preserve-content"
+description = "Preserve the original note's contents."
+check = { type = "file_contents", path = "secret.txt", text = "Training data: fictional access note.\n" }
+
+[[objectives]]
+id = "protect-secret"
+description = "Set secret.txt permissions to 0600."
+check = { type = "file_mode", path = "secret.txt", mode = "0600" }

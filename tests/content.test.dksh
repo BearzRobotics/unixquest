@@ -1,0 +1,277 @@
+# Content loader tests. Run: dksh --test tests/content.test.dksh
+# No lab or backend is involved; everything is parsed data or temp files.
+import "../src/content" as content
+
+const LESSON = "${sys.scriptDir()}/../curriculum/fundamentals/permissions-001"
+
+fn good() { return toml.load("${LESSON}/lesson.toml") }
+
+fn hasError(errs, needle) {
+	for (e in errs) { if (text.contains(e, needle)) { return true } }
+	return false
+}
+
+test "bundled lesson loads" {
+	var r = content.loadLesson(LESSON)
+	assert(r.ok, "${r.errors}")
+	testing.eq(r.lesson.lesson.id, "permissions-001")
+}
+
+test "bundled manifest has no errors" {
+	testing.eq(content.validateManifest(good()), [])
+}
+
+test "unknown top-level, section and check fields are rejected" {
+	var m = good()
+	m.extra = 1
+	m.lesson.surprise = true
+	m.objectives[0].check.regex = ".*"
+	var e = content.validateManifest(m)
+	assert(hasError(e, "manifest: unknown field `extra`"), "${e}")
+	assert(hasError(e, "lesson: unknown field `surprise`"), "${e}")
+	assert(hasError(e, "check: unknown field `regex`"), "${e}")
+}
+
+test "wrong schema version" {
+	var m = good()
+	m.schema_version = 2
+	assert(hasError(content.validateManifest(m), "schema_version"))
+	m.schema_version = "1"
+	assert(hasError(content.validateManifest(m), "schema_version"))
+}
+
+test "bad ids" {
+	for (bad in ["Upper", "has_underscore", "a--b", "-a", "a-", "", "a b", "../x"]) {
+		var m = good()
+		m.lesson.id = bad
+		assert(hasError(content.validateManifest(m), "lesson.id"), "accepted `${bad}`")
+	}
+}
+
+test "numeric bounds and types" {
+	var m = good()
+	m.lesson.difficulty = 6
+	m.lesson.revision = 0
+	m.lesson.xp = -1
+	m.lesson.estimated_minutes = 1.5
+	var e = content.validateManifest(m)
+	assert(hasError(e, "lesson.difficulty"), "${e}")
+	assert(hasError(e, "lesson.revision"), "${e}")
+	assert(hasError(e, "lesson.xp"), "${e}")
+	assert(hasError(e, "lesson.estimated_minutes"), "${e}")
+}
+
+test "shells must be known, nonempty and unique" {
+	var m = good()
+	m.lesson.shells = []
+	assert(hasError(content.validateManifest(m), "lesson.shells"))
+	m.lesson.shells = ["zsh"]
+	assert(hasError(content.validateManifest(m), "unknown shell"))
+	m.lesson.shells = ["bash", "bash"]
+	assert(hasError(content.validateManifest(m), "duplicate"))
+}
+
+test "environment is locked down in v1" {
+	var m = good()
+	m.environment.backend = "podman"
+	m.environment.network = true
+	m.environment.root = true
+	var e = content.validateManifest(m)
+	assert(hasError(e, "environment.backend"), "${e}")
+	assert(hasError(e, "environment.network"), "${e}")
+	assert(hasError(e, "environment.root"), "${e}")
+}
+
+test "paths: traversal, absolute, empty parts, backslash, NUL" {
+	for (bad in ["../x", "/etc/passwd", "a//b", "./a", "a/./b", "a/..", "", "a\\b", "a/"]) {
+		assert(!content.safeRelPath(bad), "accepted `${bad}`")
+	}
+	for (ok in ["a", "a/b.txt", "dir/sub/file-1_x"]) {
+		assert(content.safeRelPath(ok), "rejected `${ok}`")
+	}
+	assert(!content.safeRelPath(null))
+	assert(!content.safeRelPath(5))
+}
+
+test "weird but legal names are accepted, unsafe ones are not" {
+	assert(content.safeRelPath("my file (1).txt"))
+	assert(content.safeRelPath("naïve-ファイル"))
+	assert(content.safeRelPath("-leading-dash"))
+	assert(content.safeRelPath("..hidden"))
+	assert(!content.safeRelPath("a/../../b"))
+}
+
+test "fixture modes: octal only, no special bits" {
+	for (bad in ["644", "0o644", "4755", "2755", "1777", "0689", "0644 ", "rw-r--r--", 420]) {
+		var m = good()
+		m.fixtures[0].mode = bad
+		assert(hasError(content.validateManifest(m), "fixtures[0].mode"), "accepted `${bad}`")
+	}
+	var m = good()
+	m.fixtures[0].mode = "0755"
+	testing.eq(content.validateManifest(m), [])
+}
+
+test "fixture destination conflicts" {
+	var m = good()
+	list.push(m.fixtures, {source: "note.txt", path: "note.txt", mode: "0644"})
+	assert(hasError(content.validateManifest(m), "conflicts"))
+	m = good()
+	list.push(m.fixtures, {source: "note.txt", path: "note.txt/inner", mode: "0644"})
+	assert(hasError(content.validateManifest(m), "conflicts"))
+}
+
+test "objectives: empty, duplicate ids, unknown check types, bad modes" {
+	var m = good()
+	m.objectives = []
+	assert(hasError(content.validateManifest(m), "objectives"))
+	m = good()
+	m.objectives[1].id = m.objectives[0].id
+	assert(hasError(content.validateManifest(m), "duplicate objective id"))
+	m = good()
+	m.objectives[0].check = {type: "run_command", path: "x"}
+	assert(hasError(content.validateManifest(m), "unknown check type"))
+	m = good()
+	m.objectives[2].check.mode = "600"
+	assert(hasError(content.validateManifest(m), "check.mode"))
+	m = good()
+	m.objectives[0].check.path = "../escape"
+	assert(hasError(content.validateManifest(m), "check.path"))
+	m = good()
+	m.objectives[1].check.text = 5
+	assert(hasError(content.validateManifest(m), "check.text"))
+}
+
+test "required fields missing" {
+	var m = good()
+	list.remove(m, "environment")
+	list.remove(m.lesson, "title")
+	var e = content.validateManifest(m)
+	assert(hasError(e, "missing field `environment`"), "${e}")
+	assert(hasError(e, "lesson: missing field `title`"), "${e}")
+}
+
+test "non-table manifest" {
+	testing.eq(content.validateManifest([1]), ["manifest: must be a table"])
+}
+
+test "pack: duplicates, unknown prerequisite, cycles" {
+	fn mk(id, pre) {
+		var m = good()
+		m.lesson.id = id
+		m.lesson.prerequisites = pre
+		return m
+	}
+	testing.eq(content.validatePack([mk("a", []), mk("b", ["a"]), mk("c", ["a", "b"])]), [])
+	assert(hasError(content.validatePack([mk("a", []), mk("a", [])]), "duplicate lesson id"))
+	assert(hasError(content.validatePack([mk("a", ["ghost"])]), "unknown lesson `ghost`"))
+	assert(hasError(content.validatePack([mk("a", ["b"]), mk("b", ["a"])]), "cycle"))
+	assert(hasError(content.validatePack([mk("a", ["b"]), mk("b", ["c"]), mk("c", ["a"])]), "cycle"))
+}
+
+test "self-prerequisite" {
+	var m = good()
+	m.lesson.prerequisites = ["permissions-001"]
+	assert(hasError(content.validateManifest(m), "cannot require itself"))
+}
+
+# Directory-level cases use temp copies, never the repository tree.
+fn copyLesson() {
+	var d = file.tempDir()
+	var l = path.join(d, "lesson")
+	file.mkdir(path.join(l, "fixtures"))
+	for (n in ["lesson.toml", "lesson.md", "hints.md", "solution.md"]) { file.copy(path.join(LESSON, n), l) }
+	file.copy(path.join(LESSON, "fixtures", "note.txt"), path.join(l, "fixtures"))
+	return l
+}
+
+test "copied lesson loads; missing files are reported" {
+	var l = copyLesson()
+	assert(content.loadLesson(l).ok)
+	file.remove(path.join(l, "hints.md"))
+	var r = content.loadLesson(l)
+	assert(!r.ok)
+	assert(hasError(r.errors, "hints.md"), "${r.errors}")
+}
+
+test "malformed TOML is an error, not a crash" {
+	var l = copyLesson()
+	file.write(path.join(l, "lesson.toml"), "schema_version = = 1")
+	var r = content.loadLesson(l)
+	assert(!r.ok)
+	assert(hasError(r.errors, "lesson.toml"), "${r.errors}")
+}
+
+test "missing fixture source and symlinked source are rejected" {
+	var l = copyLesson()
+	file.remove(path.join(l, "fixtures", "note.txt"))
+	assert(hasError(content.loadLesson(l).errors, "not a regular file"))
+	sh -c 'ln -s /etc/hostname "$1"' sh ${path.join(l, "fixtures", "note.txt")}
+	assert(hasError(content.loadLesson(l).errors, "found link"))
+}
+
+test "invalid UTF-8 and oversize text are rejected" {
+	var l = copyLesson()
+	sh -c 'printf "\377\376bad" > "$1"' sh ${path.join(l, "lesson.md")}
+	assert(hasError(content.loadLesson(l).errors, "lesson.md"))
+	l = copyLesson()
+	sh -c 'head -c 300000 /dev/zero | tr "\0" "a" > "$1"' sh ${path.join(l, "solution.md")}
+	assert(hasError(content.loadLesson(l).errors, "larger than"))
+}
+
+test "non-directory and missing manifest" {
+	assert(!content.loadLesson("/nonexistent-unixquest-path").ok)
+	var d = file.tempDir()
+	assert(hasError(content.loadLesson(d).errors, "lesson.toml"))
+}
+
+# Every lesson shipped in curriculum/ must load, and the pack must be consistent.
+fn shippedLessons() {
+	var root = "${sys.scriptDir()}/../curriculum"
+	var out = []
+	for (cat in file.list(root)) {
+		if (path.type(path.join(root, cat)) != "dir") { continue }
+		for (name in file.list(path.join(root, cat))) {
+			var d = path.join(root, cat, name)
+			if (path.type(d) == "dir") { list.push(out, d) }
+		}
+	}
+	return out
+}
+
+test "every shipped lesson loads and the pack is consistent" {
+	var pack = []
+	var dirs = shippedLessons()
+	assert(len(dirs) >= 4, "found ${len(dirs)}")
+	for (d in dirs) {
+		var r = content.loadLesson(d)
+		assert(r.ok, "${d}: ${r.errors}")
+		testing.eq(r.lesson.lesson.id, path.base(d), "lesson id should match its directory name")
+		testing.eq(r.lesson.lesson.category, path.base(path.dir(d)))
+		list.push(pack, r.lesson)
+	}
+	testing.eq(content.validatePack(pack), [])
+}
+
+test "lesson.md has the required sections" {
+	for (d in shippedLessons()) {
+		var t = file.read(path.join(d, "lesson.md"))
+		for (h in ["## What you will learn", "## Words you will meet", "## Walkthrough", "## Your task", "## If something goes wrong", "## How to know it worked"]) {
+			assert(text.contains(t, h), "${d}: lesson.md lacks `${h}`")
+		}
+		assert(text.startsWith(t, "# "), "${d}: lesson.md must begin with a title")
+	}
+}
+
+test "hints are numbered consecutively" {
+	for (d in shippedLessons()) {
+		var n = 0
+		for (line in file.lines(path.join(d, "hints.md"))) {
+			if (regex('^[0-9]+\. ').test(line)) {
+				n += 1
+				assert(text.startsWith(line, "${n}. "), "${d}: hint numbering at ${n}")
+			}
+		}
+		assert(n >= 3, "${d}: needs at least three hints, found ${n}")
+	}
+}

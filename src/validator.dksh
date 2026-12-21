@@ -1,0 +1,78 @@
+# Trusted validation policy. It turns a lesson's approved checks into
+# read-only inspect requests against a lab and decides pass, fail or error.
+# The lab backend only reports facts (stat, read); it never decides. Lesson
+# text never supplies commands or expressions: only the three v1 check types
+# are understood, and anything else is an error, not a pass.
+#
+# status per objective and overall:
+#   pass   the result is correct
+#   fail   the result is incorrect (learner can act on the detail)
+#   error  the inspection itself failed; completion is NEVER granted
+
+fn one(id, description, status, detail) {
+	return {id: id, description: description, status: status, detail: detail}
+}
+
+fn stat(backend, lab, p) {
+	var r = backend.inspect(lab, {op: "stat", path: p})
+	if (r.status != "ok") { return {ok: false, why: len(r.diagnostics) > 0 ? r.diagnostics[0] : "inspection failed"} }
+	return {ok: true, data: r.data}
+}
+
+# A hint about how two texts differ, without printing the expected text.
+pub fn diffHint(actual, expected) {
+	if (actual + "\n" == expected) { return "the file is missing its final line ending (newline)" }
+	if (actual == expected + "\n") { return "the file has an extra empty line at the end" }
+	var a = text.lines(actual)
+	var e = text.lines(expected)
+	if (text.trim(actual) == "" ) { return "the file is empty" }
+	if (text.lower(actual) == text.lower(expected)) { return "the letters are right but the capital letters are not" }
+	var n = len(a) < len(e) ? len(a) : len(e)
+	for (i in 0..n) {
+		if (a[i] != e[i]) { return "line ${i + 1} is different" }
+	}
+	if (len(a) < len(e)) { return "the file has fewer lines than expected (${len(a)} instead of ${len(e)})" }
+	if (len(a) > len(e)) { return "the file has more lines than expected (${len(a)} instead of ${len(e)})" }
+	return "the contents do not match"
+}
+
+pub fn checkObjective(backend, lab, o) {
+	var c = o.check
+	var s = stat(backend, lab, c.path)
+	if (!s.ok) { return one(o.id, o.description, "error", "could not inspect ${c.path}: ${s.why}") }
+	var kind = s.data.kind
+	if (kind == "none") { return one(o.id, o.description, "fail", "${c.path} does not exist") }
+	if (kind == "link") { return one(o.id, o.description, "fail", "${c.path} is a symbolic link; a regular file is needed") }
+	if (kind != "file") { return one(o.id, o.description, "fail", "${c.path} is a ${kind}, not a regular file") }
+	if (c.type == "file_exists") { return one(o.id, o.description, "pass", "${c.path} exists") }
+	if (c.type == "file_mode") {
+		var perms = s.data.perms
+		if (perms == c.mode) { return one(o.id, o.description, "pass", "${c.path} has mode ${perms}") }
+		return one(o.id, o.description, "fail", "${c.path} has mode ${perms}, not ${c.mode}")
+	}
+	if (c.type == "file_contents") {
+		var r = backend.inspect(lab, {op: "read", path: c.path})
+		var why = len(r.diagnostics) > 0 ? r.diagnostics[0] : "inspection failed"
+		# Only a problem with the learner's own file is a failed answer.
+		if (r.status == "invalid" && r.data != null && r.data["file"] == true) { return one(o.id, o.description, "fail", "${c.path} cannot be compared: ${why}") }
+		if (r.status != "ok") { return one(o.id, o.description, "error", "could not read ${c.path}: ${why}") }
+		if (r.data.content == c.text) { return one(o.id, o.description, "pass", "${c.path} has the right contents") }
+		return one(o.id, o.description, "fail", "${c.path}: ${diffHint(r.data.content, c.text)}")
+	}
+	return one(o.id, o.description, "error", "unknown check type")
+}
+
+# All objectives must pass. Any error makes the whole result an error.
+pub fn validate(manifest, backend, lab) {
+	var objectives = []
+	var passed = []
+	var status = "pass"
+	for (o in manifest.objectives) {
+		var r = checkObjective(backend, lab, o)
+		list.push(objectives, r)
+		if (r.status == "pass") { list.push(passed, r.id) }
+		else if (r.status == "error") { status = "error" }
+		else if (status != "error") { status = "fail" }
+	}
+	return {status: status, objectives: objectives, passed: passed}
+}

@@ -1,0 +1,292 @@
+# Menu tests with a scripted UI and the FAKE backend. No terminal, lab or host
+# command is used. Run: dksh --test tests/tui.test.dksh
+import "../src/tui" as tui
+import "../src/backend" as backend
+import "../src/progress" as progress
+import "../src/bwrap" as bwrap
+
+const CURRICULUM = "${sys.scriptDir()}/../curriculum"
+const NOTE = "Training data: fictional access note.\n"
+
+fn store() { return path.join(file.tempDir(), "unixquest") }
+
+fn app(answers, be = null, dir = null, root = CURRICULUM) {
+	var screen = tui.ScriptedUi()
+	screen.answers = answers
+	var a = tui.App(screen, root, be orelse backend.UnavailableBackend(), dir orelse store())
+	return {app: a, screen: screen}
+}
+
+fn saidAny(screen, needle) {
+	for (m in screen.said) { if (text.contains(m, needle)) { return true } }
+	return false
+}
+
+# Menus are keyed by title; find the first shown with that title.
+fn menuNamed(screen, title) {
+	for (m in screen.shown) { if (m.title == title) { return m } }
+	return null
+}
+
+test "quit from the main menu returns 0; Escape also quits" {
+	var t = app(["Quit"])
+	testing.eq(t.app.run(), 0)
+	var e = app([null])
+	testing.eq(e.app.run(), 0)
+}
+
+test "main menu lists every SPECS item and marks unbuilt ones in words" {
+	var t = app(["Quit"])
+	t.app.run()
+	var m = t.screen.shown[0]
+	testing.eq(m.title, "unixquest")
+	testing.eq(len(m.items), 8)
+	assert(text.startsWith(m.items[0], "Continue: Your first command"), m.items[0])
+	testing.eq(m.items[1], "Learning paths")
+	for (i in [2, 3, 5, 6]) { assert(text.contains(m.items[i], "not available yet"), m.items[i]) }
+	testing.eq(m.items[7], "Quit")
+}
+
+test "unbuilt menu items say so and return to the menu" {
+	var t = app(["Missions", "Practice", "Reference", "Settings", "Quit"])
+	t.app.run()
+	assert(saidAny(t.screen, "Missions is not available in this version"))
+	assert(saidAny(t.screen, "Settings is not available in this version"))
+}
+
+test "learning paths show counts and lessons with status words" {
+	var t = app(["Learning paths", "Unix fundamentals", null, null, "Quit"])
+	t.app.run()
+	var paths = menuNamed(t.screen, "Learning paths")
+	assert(text.contains(paths.items[0], "Unix fundamentals (0 of 10 completed)"), "${paths.items}")
+	var lessons = menuNamed(t.screen, "Unix fundamentals")
+	assert(text.contains(lessons.items[0], "[new] Your first command (first-steps-001, 25 XP)"), lessons.items[0])
+	assert(text.contains(lessons.items[1], "do first: first-steps-001"), lessons.items[1])
+}
+
+test "a lesson can be read; the hint list reveals one hint at a time" {
+	var t = app(["Continue", "Read the lesson", "Show a hint", "Show a hint", null, "Quit"])
+	t.app.run()
+	testing.eq(len(t.screen.viewed), 1)
+	assert(text.contains(t.screen.viewed[0].body, "# Your first command"))
+	var hints = []
+	for (m in t.screen.said) { if (text.startsWith(m, "Hint ")) { list.push(hints, m) } }
+	testing.eq(len(hints), 2)
+	assert(text.startsWith(hints[0], "Hint 1 of 5:"), hints[0])
+	assert(!text.contains(hints[0], "full line"), "the last hint must not appear first")
+}
+
+test "the solution needs a confirmation; declining shows nothing" {
+	var t = app(["Continue", "Show the solution", false, "Show the solution", true, null, "Quit"])
+	t.app.run()
+	testing.eq(len(t.screen.viewed), 1)
+	assert(text.contains(t.screen.viewed[0].body, "# Solution"))
+}
+
+test "the practice lab refuses honestly with the default backend" {
+	var t = app(["Continue", "Practice lab", "bash", null, "Quit"])
+	t.app.run()
+	assert(saidAny(t.screen, "The practice lab cannot start: no isolation backend"))
+	assert(saidAny(t.screen, "You can still read the lesson"))
+}
+
+test "a full lesson with the fake backend: not yet, then pass, award once, reset, leave" {
+	var fake = backend.FakeBackend()
+	var dir = store()
+	var learnerDoes = fn() { fake.simWrite(fake.openLabs()[0], "first.txt", "My first command\n") }
+	var t = app(["Continue", "Practice lab", "bash",
+		"Validate my work", "Open a bash", learnerDoes, "Validate my work",
+		"Validate my work", "Reset the lab", true, "Validate my work",
+		"Leave the lab", true, null, "Quit"], fake, dir)
+	testing.eq(t.app.run(), 0)
+	assert(saidAny(t.screen, "NOT YET: Create a file named first.txt"))
+	assert(saidAny(t.screen, "PASS: Create a file named first.txt"))
+	assert(saidAny(t.screen, "Lesson completed! You earned 25 XP."))
+	assert(saidAny(t.screen, "Lesson completed again. XP is awarded only once per lesson."))
+	assert(saidAny(t.screen, "The lab was reset."))
+	testing.eq(progress.xpTotal(progress.load(dir).data), 25)
+	testing.eq(fake.openLabs(), [])
+}
+
+test "validation messages tell the learner what is wrong in words" {
+	var fake = backend.FakeBackend()
+	var dir = store()
+	var t = app(["Continue", "Practice lab", "bash", "Validate", "Leave the lab", true, null, "Quit"], fake, dir)
+	t.app.run()
+	assert(saidAny(t.screen, "NOT YET: Create a file named first.txt"))
+	assert(saidAny(t.screen, "first.txt does not exist"))
+	assert(saidAny(t.screen, "Not quite yet"))
+	testing.eq(fake.openLabs(), [])
+}
+
+test "leaving a lab asks first, and declining keeps the lab" {
+	var fake = backend.FakeBackend()
+	var t = app(["Continue", "Practice lab", "bash", "Leave the lab", false, "Leave the lab", true, null, "Quit"], fake)
+	t.app.run()
+	testing.eq(fake.openLabs(), [])
+	var confirms = []
+	for (m in t.screen.shown) { if (text.startsWith(m.title, "Leave the lab?")) { list.push(confirms, m) } }
+	testing.eq(len(confirms), 2)
+}
+
+test "progress screen shows XP and counts; erasing needs confirmation and keeps a backup" {
+	var dir = store()
+	progress.update(dir, fn(d) { return progress.recordCompletion(d, {id: "first-steps-001", revision: 1, xp: 25}, ["first-file"], "2026-03-01T10:00:00Z") })
+	var t = app(["Progress", "Show my progress", "Erase all", false, "Erase all", true, "Show my progress", "Back", "Quit"], null, dir)
+	t.app.run()
+	assert(text.contains(t.screen.viewed[0].body, "XP: 25"), t.screen.viewed[0].body)
+	assert(text.contains(t.screen.viewed[0].body, "completed  first-steps-001"))
+	assert(text.contains(t.screen.viewed[1].body, "XP: 0"), t.screen.viewed[1].body)
+	assert(saidAny(t.screen, "All progress was erased"))
+	var backups = 0
+	for (n in file.list(dir)) { if (text.contains(n, ".bak-")) { backups += 1 } }
+	testing.eq(backups, 1)
+}
+
+test "Continue moves on after a completed lesson" {
+	var dir = store()
+	progress.update(dir, fn(d) { return progress.recordCompletion(d, {id: "first-steps-001", revision: 1, xp: 25}, ["first-file"], "2026-03-01T10:00:00Z") })
+	var t = app(["Quit"], null, dir)
+	t.app.run()
+	assert(text.startsWith(t.screen.shown[0].items[0], "Continue: Meet the terminal"), t.screen.shown[0].items[0])
+}
+
+test "an unreadable progress file is reported and never overwritten" {
+	var dir = store()
+	file.mkdir(dir)
+	file.write(path.join(dir, "progress.json"), "{broken")
+	var t = app(["Progress", "Erase all", null, "Quit"], null, dir)
+	t.app.run()
+	assert(saidAny(t.screen, "progress file could not be read"))
+	assert(saidAny(t.screen, "cannot be changed while the progress file is unreadable"))
+	testing.eq(file.read(path.join(dir, "progress.json")), "{broken")
+}
+
+test "missing content is reported with status 3" {
+	var t = app(["Quit"], null, null, "/nonexistent-unixquest-content")
+	testing.eq(t.app.run(), 3)
+	assert(saidAny(t.screen, "no lessons were found"))
+}
+
+test "orphaned labs from a crashed run are cleaned at start" {
+	var fake = backend.FakeBackend()
+	var lab = fake.create({profile: "x", network: false, root: false}).lab
+	fake.simCrash(lab)
+	var t = app(["Quit"], fake)
+	t.app.run()
+	assert(saidAny(t.screen, "Cleaned up 1 practice lab"))
+	testing.eq(fake.openLabs(), [])
+}
+
+test "hostile lesson text is escaped before it reaches the screen" {
+	var root = file.tempDir()
+	var src = "${CURRICULUM}/fundamentals/first-steps-001"
+	var l = path.join(root, "x", "first-steps-001")
+	file.mkdir(l)
+	for (n in ["lesson.toml", "hints.md", "solution.md"]) { file.copy(path.join(src, n), l) }
+	file.write(path.join(l, "lesson.md"), "# T\n" + text.chr(27) + "[2Jevil" + text.chr(7) + "\n")
+	file.write(path.join(l, "hints.md"), "# Hints\n1. a" + text.chr(27) + "[31mred\n2. b\n3. c\n")
+	var t = app(["Continue", "Read the lesson", "Show a hint", null, "Quit"], null, null, root)
+	t.app.run()
+	assert(!text.contains(t.screen.viewed[0].body, text.chr(27)), "ESC reached view")
+	assert(text.contains(t.screen.viewed[0].body, "\\x1b[2Jevil\\x07"), t.screen.viewed[0].body)
+	for (m in t.screen.said) { assert(!text.contains(m, text.chr(27)), "ESC reached say") }
+}
+
+test "the shell notice is shown before the shell opens, and each ending is explained" {
+	var cases = [
+		{how: "exit", expect: "Back in unixquest. Your files are still in the lab."},
+		{how: "interrupted", expect: "You pressed Ctrl-C, which leaves the lab shell."},
+		{how: "killed", expect: "The lab shell was stopped"}
+	]
+	for (c in cases) {
+		var fake = backend.FakeBackend()
+		var prime = fn() { fake.simEnd(c.how) }
+		var t = app(["Continue", "Practice lab", "bash", prime, "Open a bash", "Leave the lab", true, null, "Quit"], fake)
+		testing.eq(t.app.run(), 0)
+		var openedAt = null
+		var backAt = null
+		for (i in 0..len(t.screen.said)) {
+			if (text.contains(t.screen.said[i], "Opening a bash shell inside the lab")) { openedAt = i }
+			if (text.contains(t.screen.said[i], c.expect)) { backAt = i }
+		}
+		assert(openedAt != null, "no notice before the shell: ${t.screen.said}")
+		assert(backAt != null && backAt > openedAt, "${c.how}: ${t.screen.said}")
+		# The notice tells the truth about Ctrl-C and job control.
+		assert(text.contains(t.screen.said[openedAt + 1], "Ctrl-C also leaves the lab shell"))
+		assert(text.contains(t.screen.said[openedAt + 1], "no job control"))
+		testing.eq(fake.openLabs(), [])
+	}
+}
+
+test "after Ctrl-C the lab and its files are still there" {
+	var fake = backend.FakeBackend()
+	var made = fn() { fake.simWrite(fake.openLabs()[0], "first.txt", "My first command\n") ; fake.simEnd("interrupted") }
+	var t = app(["Continue", "Practice lab", "bash", made, "Open a bash", "Validate my work", "Leave the lab", null, "Quit"], fake)
+	t.app.run()
+	assert(saidAny(t.screen, "PASS: Create a file named first.txt"), "${t.screen.said}")
+	assert(saidAny(t.screen, "You pressed Ctrl-C"))
+}
+
+test "the real backend inside the menu refuses a shell without a terminal and cleans up" {
+	if (sys.which("bwrap") == null) { print("skipped: bwrap is not installed\n") } else {
+		var bw = bwrap
+		var labs = path.join(file.tempDir(), "labs")
+		var host = bw.realHost()
+		host["isTerminal"] = fn() { return false }
+		var real = bw.BwrapBackend(host, labs)
+		var t = app(["Continue", "Practice lab", "bash", "Open a bash", null, "Quit"], real)
+		testing.eq(t.app.run(), 0)
+		assert(saidAny(t.screen, "The shell could not run: the lab shell needs a terminal"), "${t.screen.said}")
+		testing.eq(len(file.list(labs)), 0)
+	}
+}
+
+# A copy of the built-in curriculum somewhere else stands in for third-party content.
+fn copiedCurriculum() {
+	var d = path.join(file.tempDir(), "elsewhere")
+	file.mkdir(d)
+	sh -c 'cp -R "$1"/. "$2"/' sh ${CURRICULUM} ${d}
+	return d
+}
+
+test "content that is not built in asks before any lab is made; declining makes nothing" {
+	var fake = backend.FakeBackend()
+	var root = copiedCurriculum()
+	var t = app(["Continue", "Practice lab", false, null, "Quit"], fake, null, root)
+	testing.eq(t.app.run(), 0)
+	assert(saidAny(t.screen, "not from the built-in curriculum"), "${t.screen.said}")
+	assert(saidAny(t.screen, "straight to your terminal"))
+	assert(saidAny(t.screen, path.abs(root)))
+	var asked = false
+	for (m in t.screen.shown) { if (m.title == "Open a practice lab for this lesson anyway?") { asked = true } }
+	assert(asked)
+	assert(!list.contains(fake.calls, "create") && !list.contains(fake.calls, "probe"), "a lab was made: ${fake.calls}")
+	testing.eq(fake.openLabs(), [])
+}
+
+test "content that is not built in can be practised after saying yes" {
+	var fake = backend.FakeBackend()
+	var root = copiedCurriculum()
+	var t = app(["Continue", "Practice lab", true, "bash", "Open a bash", "Leave the lab", true, null, "Quit"], fake, null, root)
+	testing.eq(t.app.run(), 0)
+	assert(saidAny(t.screen, "Opening a bash shell inside the lab"), "${t.screen.said}")
+	assert(list.contains(fake.calls, "interactive"))
+	testing.eq(fake.openLabs(), [])
+}
+
+test "the built-in curriculum, by its real or a tidied path, is trusted; links, copies and relatives of it are not" {
+	var fake = backend.FakeBackend()
+	var t = app(["Continue", "Practice lab", "bash", "Leave the lab", true, null, "Quit"], fake)
+	t.app.run()
+	assert(!saidAny(t.screen, "not from the built-in curriculum"))
+	assert(t.app.builtIn())
+	var link = path.join(file.tempDir(), "link")
+	sh -c 'ln -s "$1" "$2"' sh ${CURRICULUM} ${link}
+	assert(!app([], null, null, link).app.builtIn(), "a symbolic link must not count as built in")
+	assert(!app([], null, null, copiedCurriculum()).app.builtIn(), "a copy must not count as built in")
+	assert(!app([], null, null, "${CURRICULUM}-other").app.builtIn())
+	assert(!app([], null, null, "/").app.builtIn())
+	assert(!app([], null, null, path.dir(CURRICULUM)).app.builtIn())
+	assert(app([], null, null, "${CURRICULUM}/../curriculum/.").app.builtIn(), "tidy paths should compare equal")
+}

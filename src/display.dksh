@@ -1,0 +1,22 @@
+# Making untrusted text safe to show. Lesson text, fixture names and
+# terminal-bound strings are untrusted (ai/AGENTS.md). Control characters,
+# including ESC, and the C1 range are replaced by \xNN; text that is not
+# valid UTF-8 is replaced by a placeholder.
+
+fn escape(t, keepLayout) {
+	if (!text.isUtf8(t)) { return "<text that is not valid UTF-8>" }
+	var out = ""
+	for (ch in text.chars(t)) {
+		var n = text.ord(ch)
+		if (keepLayout && (n == 10 || n == 9)) { out = out + ch }
+		else if (n < 32 || (n >= 127 && n < 160)) { out = out + "\\x${n:02x}" }
+		else { out = out + ch }
+	}
+	return out
+}
+
+# One line of text (menu labels, messages): every control character is escaped.
+pub fn line(s) { return escape(str(s), false) }
+
+# Multi-line text (a lesson): newlines and tabs are kept, the rest escaped.
+pub fn block(s) { return escape(str(s), true) }

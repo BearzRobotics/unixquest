@@ -1,0 +1,9 @@
+Folder plan for the new project
+
+projects/
+    website/
+        index.html
+        css/
+            style.css
+    docs/
+        readme.txt      (text: Start here.)

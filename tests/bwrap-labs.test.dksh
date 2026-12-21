@@ -1,0 +1,286 @@
+# Lab folder lifecycle tests for src/bwrap.dksh: create, setup, close and
+# recover_orphans. Everything happens in temporary folders. Canary files sit
+# OUTSIDE the labs root; every hostile case checks they are untouched.
+import "../src/bwrap" as bw
+
+fn field(m, k) { return m[k] }
+
+# A fresh world: root/labs is the labs root, root/outside holds canaries.
+fn world() {
+	var top = file.tempDir()
+	var outside = path.join(top, "outside")
+	file.mkdir(path.join(outside, "dir"))
+	file.write(path.join(outside, "canary.txt"), "precious")
+	file.write(path.join(outside, "dir", "inner.txt"), "precious too")
+	sh -c 'chmod 0444 "$1"/canary.txt "$1"/dir/inner.txt && chmod 0555 "$1"/dir' sh ${outside}
+	var labsRoot = path.join(top, "state", "labs")
+	var b = bw.BwrapBackend(null, labsRoot)
+	b.probeDone = true
+	return {top: top, outside: outside, root: labsRoot, b: b}
+}
+
+fn perms(p) { return path.stat(p).perms }
+
+# True if the canaries are exactly as made.
+fn canariesIntact(w) {
+	var f = path.join(w.outside, "canary.txt")
+	var i = path.join(w.outside, "dir", "inner.txt")
+	if (file.read(f) != "precious" || file.read(i) != "precious too") { return false }
+	return perms(f) == "0444" && perms(path.join(w.outside, "dir")) == "0555"
+}
+
+fn newLab(w) {
+	var r = w.b.create({network: false, root: false})
+	assert(r.status == "ok", json.stringify(r))
+	return r.lab
+}
+
+fn fx(p, mode = "0644", body = "x") { return {path: p, mode: mode, content: body} }
+
+test "create makes private folders, a valid marker and distinct ids" {
+	var w = world()
+	var a = newLab(w)
+	var c = newLab(w)
+	assert(a != c)
+	assert(bw.validId(a) && bw.validId(c))
+	assert(perms(w.root) == "0700")
+	assert(perms(path.join(w.root, a)) == "0700")
+	assert(path.type(path.join(w.root, a, "work")) == "dir")
+	var m = json.parse(file.read(path.join(w.root, a, "owner.json")))
+	assert(m.id == a && m.pid == sys.pid() && m.schema == 1)
+	assert(path.type(path.join(w.root, a, "owner.json")) == "file")
+}
+
+test "create refuses network or root requests and writes nothing" {
+	var w = world()
+	for (spec in [{network: true, root: false}, {network: false, root: true}, {}, null, "x"]) {
+		var r = w.b.create(spec)
+		assert(r.status == "invalid" && r.lab == null, json.stringify(r))
+	}
+	assert(path.type(w.root) == null)
+}
+
+test "create refuses when the sandbox probe fails and creates no folder" {
+	var top = file.tempDir()
+	var root = path.join(top, "labs")
+	var h = bw.realHost()
+	h["which"] = fn(name) { return null }
+	var b = bw.BwrapBackend(h, root)
+	var r = b.create({network: false, root: false})
+	assert(r.status == "unavailable", json.stringify(r))
+	assert(path.type(root) == null)
+	# The refusal is remembered: still unavailable, still nothing on disk.
+	assert(b.create({network: false, root: false}).status == "unavailable")
+	assert(path.type(root) == null)
+}
+
+test "a symbolic link as the labs root is refused and the target untouched" {
+	var w = world()
+	file.mkdir(path.join(w.top, "state"))
+	sh -c 'ln -s "$1" "$2"' sh ${w.outside} ${w.root}
+	var r = w.b.create({network: false, root: false})
+	assert(r.status == "unavailable" && text.contains(r.diagnostics[0], "symbolic link"), json.stringify(r))
+	assert(canariesIntact(w))
+	assert(len(file.list(w.outside)) == 2)
+}
+
+test "setup writes fixtures with the requested modes" {
+	var w = world()
+	var lab = newLab(w)
+	var r = w.b.setup(lab, [fx("secret.txt", "0600", "hunter2"), fx("a/b/c.txt", "0644", "deep"), fx("run.sh", "0755", "#!/bin/sh")])
+	assert(r.status == "ok", json.stringify(r))
+	var work = path.join(w.root, lab, "work")
+	assert(file.read(path.join(work, "secret.txt")) == "hunter2")
+	assert(perms(path.join(work, "secret.txt")) == "0600")
+	assert(perms(path.join(work, "a", "b", "c.txt")) == "0644")
+	assert(perms(path.join(work, "run.sh")) == "0755")
+	assert(w.b.setup(lab, [fx("again.txt")]).status == "invalid")
+	assert(path.type(path.join(work, "again.txt")) == null)
+}
+
+test "hostile fixtures are refused before anything is written" {
+	var w = world()
+	var lab = newLab(w)
+	var work = path.join(w.root, lab, "work")
+	var bad = [
+		[fx("../escape.txt")], [fx("/abs.txt")], [fx("a/../../b.txt")], [fx("a//b")], [fx("./x")], [fx("")],
+		[fx("back\\slash")], [fx("nul\0byte")], [fx("ok.txt", "4755")], [fx("ok.txt", "7777")], [fx("ok.txt", "rwx")],
+		[fx("ok.txt", "0644", 5)], [fx("same"), fx("same")], [fx("a"), fx("a/b")],
+		[fx("ok.txt", "0644", text.repeat("x", 70000))], "not a list", [5], [{path: "p"}]
+	]
+	for (case in bad) {
+		var r = w.b.setup(lab, case)
+		assert(r.status == "invalid", "should refuse: ${json.stringify(case)}")
+		assert(len(file.list(work)) == 0, "wrote something for ${json.stringify(case)}")
+	}
+	assert(canariesIntact(w))
+	assert(!list.contains(file.list(w.top), "escape.txt") && !list.contains(file.list(w.root), "escape.txt"))
+	# The lab is still usable afterwards.
+	assert(w.b.setup(lab, [fx("fine.txt")]).status == "ok")
+}
+
+test "a failure part-way through setup leaves an empty workspace" {
+	var w = world()
+	var h = bw.realHost()
+	var real = h.run
+	h["run"] = fn(argv) {
+		if (argv[0] == "chmod" && text.endsWith(argv[2], "b.txt")) { return {out: "", err: "boom", status: 1} }
+		return real(argv)
+	}
+	var b = bw.BwrapBackend(h, w.root)
+	b.probeDone = true
+	var lab = b.create({network: false, root: false}).lab
+	var r = b.setup(lab, [fx("a.txt"), fx("b.txt"), fx("c.txt")])
+	assert(r.status == "error", json.stringify(r))
+	var work = path.join(w.root, lab, "work")
+	assert(path.type(work) == "dir" && len(file.list(work)) == 0)
+}
+
+test "setup on an unknown or forged lab id is refused" {
+	var w = world()
+	for (id in ["../x", "/tmp", "0123456789abcdef", null, 5, ""]) {
+		assert(w.b.setup(id, [fx("a.txt")]).status == "invalid")
+	}
+	assert(canariesIntact(w))
+}
+
+test "close removes a lab full of hostile content and touches nothing outside" {
+	var w = world()
+	var lab = newLab(w)
+	var work = path.join(w.root, lab, "work")
+	# What a learner might leave behind: odd names, an unreadable folder, links out.
+	sh -c 'cd "$1" && touch ./-rf "./a b" "./-" && mkdir noperm && touch noperm/f && chmod 000 noperm && ln -s "$2" link-out && ln -s "$3" link-file && ln -s /etc link-etc' sh ${work} ${w.outside} ${path.join(w.outside, "canary.txt")}
+	var r = w.b.close(lab)
+	assert(r.status == "ok" && r.data.closed == true, json.stringify(r))
+	assert(path.type(path.join(w.root, lab)) == null)
+	assert(canariesIntact(w))
+	assert(path.type("/etc/passwd") == "file")
+	assert(w.b.close(lab).data.closed == false)
+}
+
+test "close ignores unknown, forged and non-string ids without touching disk" {
+	var w = world()
+	var lab = newLab(w)
+	var other = "0123456789abcdef"
+	# A real, valid-looking lab folder that this object did not create.
+	sh -c 'mkdir -p "$1"/work && printf "{}" > "$1"/owner.json' sh ${path.join(w.root, other)}
+	for (id in ["../x", "/tmp", other, null, 5, "", w.root, path.join(w.root, lab)]) {
+		var r = w.b.close(id)
+		assert(r.status == "ok" && r.data.closed == false, "closed ${json.stringify(id)}")
+	}
+	assert(path.type(path.join(w.root, other)) == "dir")
+	assert(path.type(path.join(w.root, lab)) == "dir")
+	assert(canariesIntact(w))
+}
+
+fn deadLab(w, id, pid = 2147483000, start = "1") {
+	var dir = path.join(w.root, id)
+	file.mkdir(path.join(dir, "work"))
+	file.write(path.join(dir, "owner.json"), json.stringify({schema: 1, id: id, pid: pid, start: start, created: "t"}))
+	file.write(path.join(dir, "work", "left-behind.txt"), "x")
+}
+
+test "recover removes labs of dead owners and keeps live ones" {
+	var w = world()
+	var mine = newLab(w)
+	deadLab(w, "aaaaaaaaaaaaaaaa")
+	# Same pid as this process but a different start time: pid reuse, so not ours.
+	deadLab(w, "bbbbbbbbbbbbbbbb", sys.pid(), "1")
+	var r = w.b.recover_orphans()
+	assert(r.status == "ok")
+	assert(list.contains(r.data.recovered, "aaaaaaaaaaaaaaaa") && list.contains(r.data.recovered, "bbbbbbbbbbbbbbbb"), json.stringify(r))
+	assert(path.type(path.join(w.root, "aaaaaaaaaaaaaaaa")) == null)
+	assert(path.type(path.join(w.root, "bbbbbbbbbbbbbbbb")) == null)
+	assert(path.type(path.join(w.root, mine)) == "dir", "a live lab was removed")
+	assert(canariesIntact(w))
+}
+
+test "recover leaves labs of a live foreign owner alone" {
+	var w = world()
+	var start = bw.realHost().procStart(1)
+	assert(start != null)
+	deadLab(w, "cccccccccccccccc", 1, start)
+	var r = w.b.recover_orphans()
+	assert(list.contains(r.data.skipped, "cccccccccccccccc") && len(r.data.recovered) == 0, json.stringify(r))
+	assert(path.type(path.join(w.root, "cccccccccccccccc")) == "dir")
+}
+
+test "recover never follows a link, never deletes unknown things" {
+	var w = world()
+	file.mkdir(w.root)
+	# A valid-looking dead lab, but the lab "folder" is a symlink to the canary folder.
+	file.write(path.join(w.outside, "owner.json"), json.stringify({schema: 1, id: "dddddddddddddddd", pid: 2147483000, start: "1", created: "t"}))
+	sh -c 'ln -s "$2" "$1/dddddddddddddddd"' sh ${w.root} ${w.outside}
+	# Sanity: the marker through the link really is a valid dead-owner marker, so
+	# only the "is a plain folder" rule stands between recover and the link.
+	assert(w.b.readMarker("dddddddddddddddd") != null)
+	# A regular file with a lab-shaped name, odd names, a marker for a different id, a bad pid type.
+	file.write(path.join(w.root, "eeeeeeeeeeeeeeee"), "plain file")
+	file.mkdir(path.join(w.root, "notes"))
+	file.write(path.join(w.root, "notes", "keep.txt"), "keep")
+	deadLab(w, "ffffffffffffffff")
+	file.write(path.join(w.root, "ffffffffffffffff", "owner.json"), json.stringify({schema: 1, id: "0000000000000000", pid: 2147483000, start: "1"}))
+	deadLab(w, "1111111111111111")
+	file.write(path.join(w.root, "1111111111111111", "owner.json"), json.stringify({schema: 1, id: "1111111111111111", pid: "7", start: "1"}))
+	# A marker-less folder holding data, and an empty skeleton.
+	file.mkdir(path.join(w.root, "2222222222222222", "work"))
+	file.write(path.join(w.root, "2222222222222222", "work", "mine.txt"), "data")
+	file.mkdir(path.join(w.root, "3333333333333333", "work"))
+	var r = w.b.recover_orphans()
+	assert(list.contains(r.data.skipped, "dddddddddddddddd"), json.stringify(r))
+	assert(path.type(path.join(w.root, "dddddddddddddddd")) == "link")
+	assert(file.read(path.join(w.outside, "canary.txt")) == "precious")
+	assert(file.read(path.join(w.outside, "dir", "inner.txt")) == "precious too")
+	assert(path.type(path.join(w.root, "eeeeeeeeeeeeeeee")) == "file")
+	assert(file.read(path.join(w.root, "notes", "keep.txt")) == "keep")
+	assert(path.type(path.join(w.root, "ffffffffffffffff", "work", "left-behind.txt")) == "file")
+	assert(path.type(path.join(w.root, "1111111111111111", "work", "left-behind.txt")) == "file")
+	assert(file.read(path.join(w.root, "2222222222222222", "work", "mine.txt")) == "data")
+	assert(path.type(path.join(w.root, "3333333333333333")) == null, "an empty skeleton should go")
+	assert(list.contains(r.data.recovered, "3333333333333333") && len(r.data.recovered) == 1, json.stringify(r))
+}
+
+test "a lab left by a crashed controller is recovered by the next run" {
+	var w = world()
+	var worker = path.join(sys.scriptDir(), "bwrap-worker.dksh")
+	var argv = [sys.exe(), worker, w.root]
+	var r = capture(@argv)
+	assert(r.status == 0, "worker failed: ${r.out} ${r.err}")
+	var id = text.trim(r.out)
+	assert(bw.validId(id) && path.type(path.join(w.root, id, "work")) == "dir")
+	var rec = w.b.recover_orphans()
+	assert(list.contains(rec.data.recovered, id), json.stringify(rec))
+	assert(path.type(path.join(w.root, id)) == null)
+}
+
+test "the workspace is the only thing a real sandbox sees of the lab (skipped without bwrap)" {
+	if (sys.which("bwrap") == null) { print("skipped: bwrap is not installed\n") } else {
+		var w = world()
+		var real = bw.BwrapBackend(null, w.root)
+		var created = real.create({network: false, root: false})
+		assert(created.status == "ok", json.stringify(created))
+		var lab = created.lab
+		assert(real.setup(lab, [fx("hello.txt", "0644", "hi there")]).status == "ok")
+		var args = ["bwrap"] + bw.baseArgs(real.workspaceArgs(lab)) + ["--", "/usr/bin/sh", "-c",
+			'cat hello.txt; echo written > out.txt; test ! -e /work/owner.json; test ! -e /work/../owner.json; ls /work | tr "\n" " "; test -z "$(ls -A / | grep -c labs | grep -v 0)"']
+		var run = capture(@args)
+		assert(run.status == 0, "${run.out} ${run.err}")
+		assert(text.contains(run.out, "hi there"))
+		assert(file.read(path.join(w.root, lab, "work", "out.txt")) == "written\n")
+		assert(real.workspaceArgs("0123456789abcdef") == null)
+		assert(real.close(lab).data.closed == true)
+		assert(path.type(path.join(w.root, lab)) == null)
+	}
+}
+
+test "removeLab itself refuses a link even when its caller forgot to check" {
+	var w = world()
+	file.mkdir(w.root)
+	file.write(path.join(w.outside, "owner.json"), json.stringify({schema: 1, id: "dddddddddddddddd", pid: 2147483000, start: "1", created: "t"}))
+	sh -c 'ln -s "$2" "$1/dddddddddddddddd"' sh ${w.root} ${w.outside}
+	var bad = w.b.removeLab("dddddddddddddddd")
+	assert(bad != null, "removeLab accepted a symbolic link")
+	assert(path.type(path.join(w.root, "dddddddddddddddd")) == "link")
+	assert(file.read(path.join(w.outside, "canary.txt")) == "precious")
+	assert(w.b.removeLab("../x") != null && w.b.removeLab(null) != null)
+}

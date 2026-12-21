@@ -1,0 +1,3 @@
+# Probe: a child started as a command inherits the terminal (hand-off model).
+print("isTerminal=${term.isTerminal()} level=${term.level()}\n")
+sh -c 'test -t 0 && test -t 1 && echo child-has-tty || echo child-no-tty'

@@ -1,0 +1,33 @@
+schema_version = 1
+
+[lesson]
+id = "redirection-001"
+title = "Pipes and redirection"
+category = "fundamentals"
+revision = 1
+difficulty = 2
+xp = 100
+estimated_minutes = 20
+shells = ["bash", "dksh"]
+prerequisites = ["terminal-001"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+
+[[fixtures]]
+source = "service.log"
+path = "service.log"
+mode = "0644"
+
+[[objectives]]
+id = "errors-file"
+description = "Save only the ERROR lines of service.log, in their original order, to errors.txt."
+check = { type = "file_contents", path = "errors.txt", text = "2026-03-01 08:02:44 ERROR database connection timed out\n2026-03-01 08:15:32 ERROR disk quota exceeded for user guest\n2026-03-01 08:20:45 ERROR cache miss storm detected\n" }
+
+[[objectives]]
+id = "count-file"
+description = "Save the number of ERROR lines to count.txt as a single number and a newline."
+check = { type = "file_contents", path = "count.txt", text = "3\n" }

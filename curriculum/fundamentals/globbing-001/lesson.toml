@@ -1,0 +1,53 @@
+schema_version = 1
+
+[lesson]
+id = "globbing-001"
+title = "Wildcards"
+category = "fundamentals"
+revision = 1
+difficulty = 2
+xp = 75
+estimated_minutes = 15
+shells = ["bash", "dksh"]
+prerequisites = ["terminal-001"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+
+[[fixtures]]
+source = "fruit-apple.txt"
+path = "fruit-apple.txt"
+mode = "0644"
+
+[[fixtures]]
+source = "fruit-banana.txt"
+path = "fruit-banana.txt"
+mode = "0644"
+
+[[fixtures]]
+source = "fruit-cherry.txt"
+path = "fruit-cherry.txt"
+mode = "0644"
+
+[[fixtures]]
+source = "vegetable-carrot.txt"
+path = "vegetable-carrot.txt"
+mode = "0644"
+
+[[fixtures]]
+source = "notes.log"
+path = "notes.log"
+mode = "0644"
+
+[[objectives]]
+id = "fruit-list"
+description = "Write the names of the files that start with 'fruit-' into list.txt, one per line."
+check = { type = "file_contents", path = "list.txt", text = "fruit-apple.txt\nfruit-banana.txt\nfruit-cherry.txt\n" }
+
+[[objectives]]
+id = "fruit-expansion"
+description = "Save what the shell turns 'fruit-*' into, on one line, in expanded.txt."
+check = { type = "file_contents", path = "expanded.txt", text = "fruit-apple.txt fruit-banana.txt fruit-cherry.txt\n" }

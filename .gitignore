@@ -1,0 +1,14 @@
+# Local and generated state
+/build/
+/dist/
+/.cache/
+/tmp/
+/.local/
+/state/
+*.log
+*.img
+*.qcow2
+*.iso
+*.swp
+CLAUDE.local.md
+.claude/settings.local.json

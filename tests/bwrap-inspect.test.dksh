@@ -1,0 +1,319 @@
+# Tests for BwrapBackend.inspect and reset (src/bwrap.dksh, src/inspector.dksh).
+# They use the real bubblewrap on this machine and are skipped, with a printed
+# message, if it is not installed. Canary files sit outside the labs root and
+# must never be seen or changed. Hostile "learner" content is created from the
+# host side, standing in for what a learner could leave in the workspace.
+import "../src/bwrap" as bw
+
+fn runIf(f) {
+	if (sys.which("bwrap") == null) { print("skipped: bwrap is not installed\n") } else { f() }
+}
+
+fn fx(p, mode = "0644", body = "x") { return {path: p, mode: mode, content: body} }
+
+# A world with a set-up lab. h lets a test wrap the host to inject failures.
+fn world(h = null, fixtures = null) {
+	var top = file.tempDir()
+	var outside = path.join(top, "outside")
+	file.mkdir(outside)
+	file.write(path.join(outside, "canary.txt"), "precious")
+	var b = bw.BwrapBackend(h, path.join(top, "state", "labs"))
+	b.probeDone = true
+	var lab = b.create({network: false, root: false}).lab
+	var fixes = fixtures == null ? [fx("hello.txt", "0644", "hi there"), fx("secret.txt", "0600", "hunter2"), fx("d/e.txt", "0755", "deep")] : fixtures
+	var s = b.setup(lab, fixes)
+	assert(s.status == "ok", json.stringify(s))
+	return {b: b, lab: lab, top: top, outside: outside, work: path.join(top, "state", "labs", lab, "work"), fixtures: fixes}
+}
+
+fn stat(w, p) { return w.b.inspect(w.lab, {op: "stat", path: p}) }
+fn read(w, p) { return w.b.inspect(w.lab, {op: "read", path: p}) }
+
+test "stat reports kind, mode and size of real files" {
+	runIf(fn() {
+		var w = world()
+		var f = stat(w, "secret.txt")
+		assert(f.status == "ok" && f.data.kind == "file" && f.data.perms == "0600" && f.data.size == 7, json.stringify(f))
+		var d = stat(w, "d")
+		assert(d.status == "ok" && d.data.kind == "dir", json.stringify(d))
+		assert(stat(w, "d/e.txt").data.perms == "0755")
+		var n = stat(w, "nothing-here")
+		assert(n.status == "ok" && n.data.kind == "none", json.stringify(n))
+	})
+}
+
+test "read returns file contents, and sees what a learner changed" {
+	runIf(fn() {
+		var w = world()
+		assert(read(w, "hello.txt").data.content == "hi there")
+		file.write(path.join(w.work, "hello.txt"), "changed by learner")
+		assert(read(w, "hello.txt").data.content == "changed by learner")
+		sh -c 'chmod 0600 "$1"' sh ${path.join(w.work, "hello.txt")}
+		assert(stat(w, "hello.txt").data.perms == "0600")
+	})
+}
+
+test "links are reported as links and never followed to the canary" {
+	runIf(fn() {
+		var w = world()
+		var canary = path.join(w.outside, "canary.txt")
+		sh -c 'cd "$1" && ln -s "$2" to-canary && ln -s "$3" to-outside-dir && ln -s hello.txt inside-link && ln -s ../../../../etc/passwd up-link' sh ${w.work} ${canary} ${w.outside}
+		assert(stat(w, "to-canary").data.kind == "link")
+		assert(stat(w, "inside-link").data.kind == "link")
+		for (p in ["to-canary", "inside-link", "up-link"]) {
+			var r = read(w, p)
+			assert(r.status == "invalid", "${p}: ${json.stringify(r)}")
+		}
+		# Through a directory link the host path does not exist inside the sandbox.
+		var via = stat(w, "to-outside-dir/canary.txt")
+		assert(via.status == "ok" && via.data.kind == "none", json.stringify(via))
+		var viaRead = read(w, "to-outside-dir/canary.txt")
+		assert(viaRead.status == "invalid", json.stringify(viaRead))
+		assert(file.read(path.join(w.outside, "canary.txt")) == "precious")
+	})
+}
+
+test "a FIFO does not hang the inspection and other kinds are not files" {
+	runIf(fn() {
+		var w = world()
+		sh -c 'mkfifo "$1"/pipe' sh ${w.work}
+		var t0 = time.monotonic()
+		var s = stat(w, "pipe")
+		var r = read(w, "pipe")
+		assert(time.monotonic() - t0 < 8, "inspection took too long")
+		assert(s.status == "ok" && s.data.kind == "other", json.stringify(s))
+		assert(r.status == "invalid", json.stringify(r))
+		assert(read(w, "d").status == "invalid")
+	})
+}
+
+test "huge, binary and unreadable files are refused as the learner's file, never guessed" {
+	runIf(fn() {
+		var w = world()
+		sh -c 'head -c 70000 /dev/zero | tr "\0" a > "$1"/big; printf "\377\376bad" > "$1"/binary; printf x > "$1"/locked; chmod 000 "$1"/locked' sh ${w.work}
+		var big = read(w, "big")
+		assert(big.status == "invalid" && big.data.file == true && text.contains(big.diagnostics[0], "too large"), json.stringify(big))
+		assert(stat(w, "big").data.size == 70000)
+		for (p in ["binary", "locked", "nothing-here"]) {
+			var r = read(w, p)
+			assert(r.status == "invalid" && r.data.file == true, "${p}: ${json.stringify(r)}")
+		}
+		assert(stat(w, "locked").data.perms == "0000")
+	})
+}
+
+test "unsafe requests are refused without starting a sandbox" {
+	runIf(fn() {
+		var h = bw.realHost()
+		var real = h.run
+		var runs = []
+		h["run"] = fn(argv) { list.push(runs, argv[0]); return real(argv) }
+		var w = world(h)
+		var before = len(runs)
+		for (req in [{op: "stat", path: "../x"}, {op: "stat", path: "/etc/passwd"}, {op: "read", path: ""}, {op: "read", path: "a//b"},
+			{op: "stat", path: null}, {op: "delete", path: "hello.txt"}, {op: "stat"}, {path: "hello.txt"}, "stat", null, 5]) {
+			var r = w.b.inspect(w.lab, req)
+			assert(r.status == "invalid", json.stringify(req))
+		}
+		for (lab in ["../x", "/tmp", "0123456789abcdef", null, 5]) {
+			assert(w.b.inspect(lab, {op: "stat", path: "hello.txt"}).status == "invalid")
+		}
+		assert(len(runs) == before, "a sandbox was started for a refused request")
+	})
+}
+
+test "files planted to impersonate the inspector change nothing" {
+	runIf(fn() {
+		var w = world()
+		file.write(path.join(w.work, "inspect.dksh"), "print('{\"kind\":\"file\",\"perms\":\"0644\",\"size\":1}')")
+		file.write(path.join(w.work, "dksh"), "#!/bin/sh\necho '{\"kind\":\"file\",\"perms\":\"0644\",\"size\":1}'")
+		sh -c 'chmod 755 "$1"/dksh; mkdir "$1"/usr "$1"/bin' sh ${w.work}
+		var r = stat(w, "not-there")
+		assert(r.status == "ok" && r.data.kind == "none", json.stringify(r))
+		assert(read(w, "hello.txt").data.content == "hi there")
+	})
+}
+
+test "an inspection that fails or lies is an error, never a pass" {
+	runIf(fn() {
+		var cases = [
+			{name: "sandbox cannot start", out: "", status: 1},
+			{name: "killed by the time limit", out: "", status: 137},
+			{name: "garbage", out: "not json at all", status: 0},
+			{name: "json but not a map", out: "[1,2]", status: 0},
+			{name: "unknown kind", out: "{\"kind\":\"banana\",\"perms\":\"0644\",\"size\":1}", status: 0},
+			{name: "bad perms", out: "{\"kind\":\"file\",\"perms\":\"rw-r--r--\",\"size\":1}", status: 0},
+			{name: "negative size", out: "{\"kind\":\"file\",\"perms\":\"0644\",\"size\":-4}", status: 0},
+			{name: "missing fields", out: "{\"kind\":\"file\"}", status: 0},
+			{name: "endless output", out: text.repeat("x", 300000), status: 0},
+			{name: "valid answer but the sandbox was killed", out: "{\"kind\":\"none\"}", status: 137},
+			{name: "valid answer but a failing status", out: "{\"kind\":\"file\",\"perms\":\"0644\",\"size\":1}", status: 1},
+			{name: "valid answer padded far beyond the limit", out: "{\"kind\":\"none\",\"pad\":\"${text.repeat("x", 300000)}\"}", status: 0}
+		]
+		for (c in cases) {
+			var h = bw.realHost()
+			var real = h.run
+			var inject = false
+			h["run"] = fn(argv) {
+				if (inject && argv[0] == "timeout") { return {out: c.out, err: "", status: c.status} }
+				return real(argv)
+			}
+			var w = world(h)
+			inject = true
+			var r = stat(w, "hello.txt")
+			assert(r.status == "error", "${c.name}: ${json.stringify(r)}")
+			assert(r.data == null)
+		}
+		var h2 = bw.realHost()
+		var real2 = h2.run
+		var inject2 = false
+		h2["run"] = fn(argv) {
+			if (inject2 && argv[0] == "timeout") { return {out: "{\"content\":5}", err: "", status: 0} }
+			return real2(argv)
+		}
+		var w2 = world(h2)
+		inject2 = true
+		assert(read(w2, "hello.txt").status == "error")
+	})
+}
+
+fn snapshot(w) {
+	# name -> "perms:content" for every fixture, plus the exact list of names.
+	var m = {}
+	for (f in w.fixtures) {
+		var p = path.join(w.work, f.path)
+		m[f.path] = "${path.stat(p).perms}:${file.read(p)}"
+	}
+	return m
+}
+
+test "reset restores the fixtures exactly and removes everything else" {
+	runIf(fn() {
+		var w = world()
+		var good = snapshot(w)
+		# A messy learner: edits, extras, an unreadable folder, links out, odd names.
+		file.write(path.join(w.work, "hello.txt"), "ruined")
+		sh -c 'cd "$1" && rm secret.txt && touch ./-rf "./a b" extra.txt && mkdir -p locked/inner && touch locked/inner/f && chmod 000 locked && ln -s "$2" link-out && chmod 777 d/e.txt' sh ${w.work} ${w.outside}
+		var r = w.b.reset(w.lab)
+		assert(r.status == "ok", json.stringify(r))
+		assert(snapshot(w) == good, "fixtures differ after reset")
+		var names = file.list(w.work)
+		assert(names == ["d", "hello.txt", "secret.txt"], json.stringify(names))
+		assert(file.read(path.join(w.outside, "canary.txt")) == "precious")
+		assert(len(file.list(w.outside)) == 1)
+		assert(read(w, "hello.txt").data.content == "hi there")
+		# Again, and with nothing to undo.
+		assert(w.b.reset(w.lab).status == "ok" && snapshot(w) == good)
+	})
+}
+
+test "reset refuses unknown labs and labs that were never set up" {
+	runIf(fn() {
+		var w = world()
+		for (id in ["../x", "/tmp", "0123456789abcdef", null, 5]) { assert(w.b.reset(id).status == "invalid") }
+		var fresh = w.b.create({network: false, root: false}).lab
+		assert(w.b.reset(fresh).status == "invalid")
+		assert(len(file.list(path.join(w.top, "state", "labs", fresh, "work"))) == 0)
+		assert(w.b.close(fresh).data.closed == true)
+		assert(w.b.reset(fresh).status == "invalid")
+	})
+}
+
+test "a failed reset leaves an empty workspace and can be retried" {
+	runIf(fn() {
+		var h = bw.realHost()
+		var real = h.run
+		var breakChmod = false
+		h["run"] = fn(argv) {
+			if (breakChmod && argv[0] == "chmod" && argv[1] != "-R") { return {out: "", err: "boom", status: 1} }
+			return real(argv)
+		}
+		var w = world(h)
+		var good = snapshot(w)
+		file.write(path.join(w.work, "hello.txt"), "ruined")
+		breakChmod = true
+		var r = w.b.reset(w.lab)
+		assert(r.status == "error", json.stringify(r))
+		assert(len(file.list(w.work)) == 0, "half-restored workspace left behind")
+		# inspect must not claim the old content is there.
+		assert(stat(w, "hello.txt").data.kind == "none")
+		breakChmod = false
+		assert(w.b.reset(w.lab).status == "ok")
+	})
+}
+
+test "after a failed reset the lab counts as not set up (setup is allowed again)" {
+	runIf(fn() {
+		var h = bw.realHost()
+		var real = h.run
+		var breakChmod = false
+		h["run"] = fn(argv) {
+			if (breakChmod && argv[0] == "chmod" && argv[1] != "-R") { return {out: "", err: "boom", status: 1} }
+			return real(argv)
+		}
+		var w = world(h)
+		breakChmod = true
+		assert(w.b.reset(w.lab).status == "error")
+		breakChmod = false
+		var again = w.b.setup(w.lab, [fx("fresh.txt", "0644", "new")])
+		assert(again.status == "ok", json.stringify(again))
+		assert(read(w, "fresh.txt").data.content == "new")
+		assert(w.b.reset(w.lab).status == "ok")
+		assert(file.list(w.work) == ["fresh.txt"])
+	})
+}
+
+test "inspect and reset after close are refused" {
+	runIf(fn() {
+		var w = world()
+		assert(w.b.close(w.lab).data.closed == true)
+		assert(stat(w, "hello.txt").status == "invalid")
+		assert(w.b.reset(w.lab).status == "invalid")
+	})
+}
+
+test "a read of a missing path is invalid, like the fake backend" {
+	runIf(fn() {
+		var w = world()
+		assert(read(w, "nothing-here").status == "invalid")
+		assert(read(w, "d/none").status == "invalid")
+	})
+}
+
+test "the inspection sandbox binds the workspace read-only and nothing else writable" {
+	runIf(fn() {
+		var h = bw.realHost()
+		var real = h.run
+		var seen = []
+		h["run"] = fn(argv) { if (argv[0] == "timeout") { list.push(seen, argv) } return real(argv) }
+		var w = world(h)
+		assert(stat(w, "hello.txt").status == "ok")
+		assert(len(seen) == 1)
+		var a = seen[0]
+		assert(a[0] == "timeout" && a[1] == "-s" && a[2] == "KILL")
+		for (flag in ["--unshare-all", "--disable-userns", "--assert-userns-disabled", "--clearenv", "--die-with-parent"]) {
+			assert(list.contains(a, flag), flag)
+		}
+		assert(!list.contains(a, "--bind") && !list.contains(a, "--dev-bind") && !list.contains(a, "--share-net"))
+		var found = false
+		for (i in 0..len(a)) { if (a[i] == "--ro-bind" && a[i + 1] == w.work && a[i + 2] == "/work") { found = true } }
+		assert(found, "the workspace is not bound read-only at /work")
+	})
+}
+
+test "the inspector refuses unsafe paths by itself, even if the host check is bypassed" {
+	runIf(fn() {
+		var w = world()
+		var h = bw.realHost()
+		for (bad in ["../x", "/etc/passwd", "", "a//b", "./a", "a/..", "back\\slash"]) {
+			var binds = ["--ro-bind", w.work, "/work", "--chdir", "/work", "--ro-bind", h.dkshExe(), "/dksh", "--ro-bind", h.inspectorPath(), "/inspect.dksh"]
+			var argv = ["bwrap"] + bw.baseArgs(binds) + ["--", "/dksh", "/inspect.dksh", "read", bad]
+			var r = h.run(argv)
+			assert(r.status == 0 && text.contains(r.out, "unsafe path"), "${json.stringify(bad)}: ${r.out}")
+			assert(!text.contains(r.out, "content"))
+		}
+		var odd = ["--ro-bind", w.work, "/work", "--chdir", "/work", "--ro-bind", h.dkshExe(), "/dksh", "--ro-bind", h.inspectorPath(), "/inspect.dksh"]
+		var r2 = h.run(["bwrap"] + bw.baseArgs(odd) + ["--", "/dksh", "/inspect.dksh", "write", "hello.txt"])
+		assert(text.contains(r2.out, "bad request"))
+	})
+}
