@@ -90,6 +90,10 @@ a failing command by default while DKSH stops. Verified with Bash on this machin
   command guarded by `||`, `&&` or `if`.
 - `set -u` makes an unset variable an error.
 - `set -o pipefail` makes a pipeline fail if any step fails, not only the last.
-- Teach the exit status with `$?`; DKSH has no `$?` and uses `status()` instead,
-  so the two lessons must not borrow each other's wording.
-
+- Teach the exit status with `$?`; DKSH has no `$?` and uses `status()` in an
+  expression, so the two lessons must not borrow each other's wording.
+- DKSH's own page for people coming from Bash is `help bash` in dksh
+  (docs/shell.md, "Coming from bash", in the DKSH repository). It lists `set -e`,
+  `set +e`, `set -x` and `set -h` as the same in DKSH, with `-e` on by default for
+  scripts. Point learners at it instead of duplicating it, and keep the Bash track's
+  wording consistent with it.
