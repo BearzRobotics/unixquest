@@ -1,0 +1,53 @@
+schema_version = 1
+
+[lesson]
+id = "files-001"
+title = "Tidy the inbox"
+category = "fundamentals"
+revision = 1
+difficulty = 1
+xp = 100
+estimated_minutes = 15
+shells = ["bash", "dksh"]
+prerequisites = ["paths-001"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+
+[[fixtures]]
+source = "report-draft.txt"
+path = "inbox/report-draft.txt"
+mode = "0644"
+
+[[fixtures]]
+source = "notes.txt"
+path = "inbox/notes.txt"
+mode = "0644"
+
+[[fixtures]]
+source = "junk.tmp"
+path = "inbox/junk.tmp"
+mode = "0644"
+
+[[fixtures]]
+source = "old.tmp"
+path = "inbox/old.tmp"
+mode = "0644"
+
+[[objectives]]
+id = "archive-report"
+description = "Move inbox/report-draft.txt into a new folder archive, renamed report-final.txt."
+check = { type = "file_contents", path = "archive/report-final.txt", text = "Quarterly report: first draft.\n" }
+
+[[objectives]]
+id = "backup-notes"
+description = "Put a copy of inbox/notes.txt in archive, and keep the original where it is."
+check = { type = "file_contents", path = "archive/notes.txt", text = "Remember to call the plumber.\n" }
+
+[[objectives]]
+id = "inbox-clean"
+description = "Remove the two .tmp files, then save the list of what is left in inbox to inbox-list.txt."
+check = { type = "file_contents", path = "inbox-list.txt", text = "notes.txt\n" }

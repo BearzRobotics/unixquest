@@ -58,7 +58,8 @@ test "learning paths show counts and lessons with status words" {
 	var t = app(["Learning paths", "Unix fundamentals", null, null, "Quit"])
 	t.app.run()
 	var paths = menuNamed(t.screen, "Learning paths")
-	assert(text.contains(paths.items[0], "Unix fundamentals (0 of 10 completed)"), "${paths.items}")
+	var firstPath = toml.load("${CURRICULUM}/paths.toml").paths[0].lessons
+	assert(text.contains(paths.items[0], "Unix fundamentals (0 of ${len(firstPath)} completed)"), "${paths.items}")
 	var lessons = menuNamed(t.screen, "Unix fundamentals")
 	assert(text.contains(lessons.items[0], "[new] Your first command (first-steps-001, 25 XP)"), lessons.items[0])
 	assert(text.contains(lessons.items[1], "do first: first-steps-001"), lessons.items[1])

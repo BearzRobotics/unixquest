@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Lesson files-001 "Tidy the inbox" (cp, mv, rm), with verified solutions and wrong
+  attempts for bash and dksh; tests no longer hardcode the number of lessons.
+
+- Milestone 0.2.0 gate evidence: permissions-001 is completed end to end through
+  the real menu, a real bubblewrap lab and a typed session, once with bash and
+  once with dksh, plus a wrong-then-corrected attempt and a restart that keeps the
+  completion and awards no second XP (tests/bwrap-shell-pty.test.dksh).
+- Fixed a test that executed `touch PWNED` on the host (double-quoted dksh
+  literal); it now asserts nothing is executed.
+
 - Process limit for the lab shell: `ulimit -u` = the user's task count + 512
   (no sudo); refused if the count cannot be read. Tests include a real bounded
   fork bomb. Wrapper now runs under bash.

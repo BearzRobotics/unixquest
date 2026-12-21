@@ -19,6 +19,7 @@ happened yet.
 | hidden-001 | Hidden files | terminal-001 | bash, dksh | draft |
 | quoting-001 | Spaces in file names | terminal-001 | bash, dksh | draft |
 | globbing-001 | Wildcards | terminal-001 | bash, dksh | draft |
+| files-001 | Tidy the inbox | paths-001 | bash, dksh | draft; copy, move, remove, proved by a saved listing |
 | find-001 | Find the missing log | paths-001 | bash, dksh | draft |
 | permissions-002 | Fix four modes | permissions-001 | bash, dksh | draft |
 | permissions-001 | Protect the secret | terminal-001 | bash, dksh | draft; the engine tests use it as their fixture |
@@ -29,7 +30,7 @@ Planned from docs/CURRICULUM.md and not yet written: organize a messy
 workspace, archive a project, read a manual. Organize needs a "file absent"
 check and archive needs a way to inspect archives; see
 docs/SCHEMA-V2-PROPOSAL.md (proposed, not approved). Suggested order:
-first-steps-001, terminal-001, paths-001, hidden-001, quoting-001, globbing-001,
+first-steps-001, terminal-001, paths-001, files-001, hidden-001, quoting-001, globbing-001,
 redirection-001, find-001, then permissions-001 and -002.
 
 ## text

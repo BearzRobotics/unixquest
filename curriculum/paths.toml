@@ -10,6 +10,7 @@ lessons = [
   "first-steps-001",
   "terminal-001",
   "paths-001",
+  "files-001",
   "hidden-001",
   "quoting-001",
   "globbing-001",

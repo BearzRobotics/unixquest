@@ -152,8 +152,8 @@ const BIN = "${sys.scriptDir()}/../bin/unixquest"
 
 # Run the real launcher on a pty in line mode (TERM=dumb) with throwaway data and
 # state folders, typing `steps` at it. Returns the screen text and the folders.
-fn menuSession(steps, seed = []) {
-	var top = file.tempDir()
+fn menuSession(steps, seed = [], again = null) {
+	var top = again == null ? file.tempDir() : again
 	if (len(seed) > 0) {
 		# Lessons already completed, so that prerequisites are met.
 		file.mkdir(path.join(top, "data"))
@@ -169,7 +169,7 @@ fn menuSession(steps, seed = []) {
 	list.push(argv, "1.0")
 	list.push(argv, "")
 	var r = capture(@argv)
-	return {screen: r.out, data: path.join(top, "data", "unixquest"), labs: path.join(top, "state", "unixquest", "labs")}
+	return {screen: r.out, top: top, data: path.join(top, "data", "unixquest"), labs: path.join(top, "state", "unixquest", "labs")}
 }
 
 test "the first lesson end to end through the real menu, real sandbox and real shell" {
@@ -203,8 +203,16 @@ test "after Ctrl-C the learner can go back into the same lab and finish" {
 # lesson 9 > Practice lab > shell > open shell > validate, then back out.
 const PREREQS = ["first-steps-001", "terminal-001"]
 
+# The 1-based menu number of a lesson in the first learning path, read from the
+# real paths.toml so that adding lessons does not break these tests.
+fn menuNumber(id) {
+	var ids = toml.load("${sys.scriptDir()}/../curriculum/paths.toml").paths[0].lessons
+	for (i in 0..len(ids)) { if (ids[i] == id) { return i + 1 } }
+	assert(false, "${id} is not in the first path")
+}
+
 fn permissionsSession(shellKey, commands, extraAfter = []) {
-	var steps = [[0.8, "2\\n"], [0.8, "1\\n"], [0.8, "9\\n"], [0.8, "4\\n"], [0.8, "${shellKey}\\n"], [0.8, "1\\n"]]
+	var steps = [[0.8, "2\\n"], [0.8, "1\\n"], [0.8, "${menuNumber("permissions-001")}\\n"], [0.8, "4\\n"], [0.8, "${shellKey}\\n"], [0.8, "1\\n"]]
 	for (c in commands) { list.push(steps, [1.4, "${c}\\n"]) }
 	list.push(steps, [0.6, "exit\\n"])
 	list.push(steps, [1.2, "2\\n"])
@@ -244,5 +252,24 @@ test "permissions-001: a wrong first attempt gives feedback, then the learner fi
 		assert(text.contains(m.screen, "NOT YET: Set secret.txt permissions to 0600."), m.screen)
 		assert(text.contains(m.screen, "secret.txt has mode 0644, not 0600"), m.screen)
 		finishedOk(m, "bash")
+	})
+}
+
+test "completion survives restarting the program, and the lesson can be repeated without a second reward" {
+	runIf(fn() {
+		var first = permissionsSession(1, ["cp note.txt secret.txt", "chmod 600 secret.txt"])
+		finishedOk(first, "bash")
+		# A brand new process on the same data folder: Learning paths > Unix fundamentals.
+		var again = menuSession([[0.8, "2\\n"], [0.8, "1\\n"], [0.8, "${len(toml.load("${sys.scriptDir()}/../curriculum/paths.toml").paths[0].lessons) + 1}\\n"], [0.6, "3\\n"], [0.6, "8\\n"]], [], first.top)
+		assert(text.contains(again.screen, "[completed] Protect the secret (permissions-001, 100 XP)"), again.screen)
+		# Repeat the lesson in a fresh lab: it validates again but awards nothing more.
+		var repeat = menuSession([[0.8, "2\\n"], [0.8, "1\\n"], [0.8, "${menuNumber("permissions-001")}\\n"], [0.8, "4\\n"], [0.8, "1\\n"], [0.8, "1\\n"],
+			[1.4, "cp note.txt secret.txt\\n"], [1.4, "chmod 600 secret.txt\\n"], [0.6, "exit\\n"], [1.2, "2\\n"]], [], first.top)
+		assert(text.contains(repeat.screen, "PASS: Set secret.txt permissions to 0600."), repeat.screen)
+		assert(!text.contains(repeat.screen, "You earned 100 XP"), "XP must not be awarded twice: ${repeat.screen}")
+		var saved = json.parse(file.read(path.join(repeat.data, "progress.json")))
+		assert(saved.lessons["permissions-001"].xp_awarded == 100, json.stringify(saved.lessons["permissions-001"]))
+		assert(saved.lessons["permissions-001"].completions == 2, json.stringify(saved.lessons["permissions-001"]))
+		assert(progress.xpTotal(saved) == 102, "total xp ${progress.xpTotal(saved)}")
 	})
 }

@@ -208,10 +208,12 @@ test "list shows every lesson in learning-path order with status words" {
 	var r = app.run(["list"], deps())
 	testing.eq(r.status, 0)
 	var lines = text.lines(r.out)
-	testing.eq(len(lines), 11)
+	var every = 0
+	for (pth in toml.load("${sys.scriptDir()}/../curriculum/paths.toml").paths) { every += len(pth.lessons) }
+	testing.eq(len(lines), every)
 	assert(text.startsWith(lines[0], "new        first-steps-001"), lines[0])
 	assert(text.contains(lines[0], "25 XP  Your first command"), lines[0])
-	assert(text.contains(lines[10], "textools-001"), lines[10])
+	assert(text.contains(lines[len(lines) - 1], "textools-001"), lines[len(lines) - 1])
 }
 
 test "list reflects progress" {
@@ -252,7 +254,9 @@ test "progress shows XP and counts" {
 	var dir = withProgress(["first-steps-001", "terminal-001"])
 	var r = app.run(["progress"], deps(["Quit"], dir))
 	testing.eq(r.status, 0)
-	assert(text.startsWith(r.out, "XP: 20\nLessons completed: 2 of 11"), r.out)
+	var every2 = 0
+	for (pth in toml.load("${sys.scriptDir()}/../curriculum/paths.toml").paths) { every2 += len(pth.lessons) }
+	assert(text.startsWith(r.out, "XP: 20\nLessons completed: 2 of ${every2}"), r.out)
 	assert(text.contains(r.out, "completed  first-steps-001  Your first command"), r.out)
 	assert(text.contains(r.out, "new        paths-001  Where am I?"), r.out)
 }

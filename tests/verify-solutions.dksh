@@ -53,6 +53,10 @@ const SOLUTIONS = {
 		"find var -name incident.log; cp var/log/app/web/archive/2026/incident.log found-incident.log",
 		'cp "$(find var -name incident.log)" found-incident.log',
 	],
+	"files-001": [
+		"mkdir archive; mv inbox/report-draft.txt archive/report-final.txt; cp inbox/notes.txt archive/notes.txt; rm inbox/junk.tmp inbox/old.tmp; ls -1 inbox > inbox-list.txt",
+		"mkdir archive; cp inbox/report-draft.txt archive/report-final.txt; rm inbox/report-draft.txt; cp inbox/notes.txt archive/; rm inbox/*.tmp; ls -1 inbox > inbox-list.txt",
+	],
 	"permissions-001": [
 		"cp note.txt secret.txt; chmod 600 secret.txt; ls -l secret.txt",
 		"cp note.txt secret.txt; chmod u=rw,go= secret.txt",
@@ -80,6 +84,11 @@ const WRONG = {
 	"globbing-001": ["ls > list.txt; echo fruit-* > expanded.txt", "ls 'fruit-*' > list.txt; echo 'fruit-*' > expanded.txt"],
 	"permissions-002": ["chmod 777 run.sh shared.txt private.key report.txt", "chmod +x run.sh"],
 	"find-001": ["cp var/log/app/db/incident.log.bak found-incident.log", "cp var/log/app/db/incidents.log found-incident.log"],
+	"files-001": [
+		"mkdir archive; cp inbox/report-draft.txt archive/report-final.txt; cp inbox/notes.txt archive/notes.txt; rm inbox/*.tmp; ls -1 inbox > inbox-list.txt",
+		"mkdir archive; mv inbox/report-draft.txt archive/report-final.txt; mv inbox/notes.txt archive/notes.txt; rm inbox/*.tmp; ls -1 inbox > inbox-list.txt",
+		"mkdir archive; mv inbox/report-draft.txt archive/report-final.txt; cp inbox/notes.txt archive/notes.txt; ls -1 inbox > inbox-list.txt",
+	],
 	"permissions-001": ["cp note.txt secret.txt", "echo wrong > secret.txt; chmod 600 secret.txt"],
 	"terminal-001": ["echo -n lantern > reply.txt", "echo 'Secret word: lantern' > reply.txt"],
 	"paths-001": ["touch index.html style.css; echo 'Start here.' > readme.txt"],
