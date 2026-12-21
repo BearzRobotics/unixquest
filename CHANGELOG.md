@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Proposal (not implemented, not approved): docs/SCRIPT-VALIDATION-PROPOSAL.md,
+  a data-only way to check learners' scripts by running them in a separate judge
+  sandbox, for milestone 0.4.0.
+
 - Lesson schema version 2 (approved 2026-12-21, docs/SCHEMA-V2-PROPOSAL.md): new
   checks `dir_exists`, `dir_mode`, `file_absent`, `symlink_target`, and
   `[[directories]]` for empty starting folders. A version 1 manifest that uses

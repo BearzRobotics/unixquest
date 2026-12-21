@@ -9,7 +9,7 @@ with completed implementation.
 | 0.1.0 | Interpreter compatibility probes, content parser, menu, mock progress and backend contract | parse fixture; reject malformed packs; keyboard navigation; no host lab execution |
 | 0.2.0 | First real isolated filesystem lab, Bash/DKSH selection and result validation | run permissions-001 end-to-end on each supported shell; safe reset, cleanup and persistent completion |
 | 0.3.0 | Unix basics, coreutils and text processing | tested tasks covering outcomes and failure feedback |
-| 0.4.0 | Bash/DKSH scripting tracks, editors, debugging and pipelines | verify real scripts and syntax against supported versions |
+| 0.4.0 | Bash/DKSH scripting tracks, editors, debugging and pipelines | verify real scripts and syntax against supported versions; design proposed in docs/SCRIPT-VALIDATION-PROPOSAL.md, awaiting approval |
 | 0.5.0 | Campaigns, XP, achievements, missions and practice | no duplicate XP, optional hints, reproducible mission variants |
 | 0.6.0 | Rootless container labs; users, permissions, packages and services where supported | capability gates, no host privileges, profile-specific tests |
 | 0.7.0 | Networking and security training | isolated topology; no host network; controlled failure scenarios |
