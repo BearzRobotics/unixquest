@@ -425,7 +425,7 @@ pub class BwrapBackend {
 		# (bash, not sh: dash has no `ulimit -u`. If the user's hard limit is lower than
 		# the value asked for, the soft limit becomes that hard limit: tighter, never
 		# weaker, and no fork is needed to find out.)
-		var wrapper = 'ulimit -v "$1" || exit 97; ulimit -f "$2" || exit 97; ulimit -t "$3" || exit 97; ulimit -u "$4" 2>/dev/null || ulimit -S -u hard || exit 97; ulimit -c 0 || exit 97; exec 3>"$5" || exit 97; shift 5; exec "$@"'
+		var wrapper = 'ulimit -v "$1" || exit 97; ulimit -f "$2" || exit 97; ulimit -t "$3" || exit 97; ulimit -u "$4" 2>/dev/null || ulimit -S -u hard || exit 97; ulimit -c 0 || exit 97; umask 022 || exit 97; exec 3>"$5" || exit 97; shift 5; exec "$@"'
 		var argv = [bash, "-c", wrapper, "bash", "${LIMIT_MEMORY_KB}", "${LIMIT_FILE_BLOCKS}", "${LIMIT_CPU_SECONDS}", "${tasks + self.taskHeadroom}", statusPath,
 			"timeout", "--foreground", "-s", "KILL", "${LIMIT_WALL_SECONDS}", bw]
 		argv = argv + baseArgs(binds)

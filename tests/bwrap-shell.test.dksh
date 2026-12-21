@@ -220,6 +220,10 @@ test "the limit wrapper fails closed: if a limit cannot be applied the command n
 	var c = capture(@small)
 	assert(c.status == 0, "status ${c.status}: ${c.err}")
 	assert(text.lines(c.out)[0] == "120", "the limit should have been clamped to 120: ${c.out}")
+	# The lab's umask is fixed at 022 whatever the user's own is (FenrirOS users have
+	# 002, which made new files -rw-rw-r-- and disagreed with the lessons).
+	var um = ["bash", "-c", "umask 002; exec \"$@\"", "bash", "bash", "-c", script, "bash", "2097152", "65536", "3600", "5000", path.join(file.tempDir(), "st5"), "bash", "-c", "umask"]
+	assert(text.trim(capture(@um).out) == "0022", "umask inside the lab")
 	var wide = ["bash", "-c", script, "bash", "2097152", "65536", "3600", "777", path.join(file.tempDir(), "st4"), "bash", "-c", "ulimit -u"]
 	assert(text.trim(capture(@wide).out) == "777")
 }

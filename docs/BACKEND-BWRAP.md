@@ -163,7 +163,7 @@ lab sandbox and gives it the terminal dksh already has (no pty of our own).
 | bash writes `.bash_history`, dksh writes `.local/state/...` into `$HOME` | `HOME` is the workspace, so history and XDG state point into the sandbox's private `/tmp` (`HISTFILE=/dev/null`); the workspace holds only lesson files and the learner's own |
 
 **Limits** (fail closed): a fixed `sh -c` wrapper applies `ulimit` for address
-space (2 GiB), file size (64 MiB), CPU time (1 hour) and core files (0), then
+space (2 GiB), file size (64 MiB), CPU time (1 hour) and core files (0), and fixes the umask at 022 so new files get the modes the lessons show whatever the user's own umask is (found on FenrirOS, where it is 002), then
 `exec`s `timeout --foreground -s KILL 14400` (4 hours) and bubblewrap. Every
 value is an argument, never part of the script text. If a limit cannot be
 applied the wrapper exits 97 and **no shell starts** (tested by lowering each

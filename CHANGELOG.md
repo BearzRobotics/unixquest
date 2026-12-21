@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Lab shells now run with `umask 022`. On FenrirOS the user umask is 002, so new
+  files were `-rw-rw-r--` and the permissions lessons showed the wrong mode.
+  Found by running the transcript verifier there (4 failures, now 0).
+
 - `unixquest doctor`: checks the OS, user, bubblewrap version, timeout, bash,
   /proc and the sandbox self-test; prints [ok]/[MISSING]/[note] lines and what to
   do; changes nothing; exit 3 when something required is missing. The top-level
