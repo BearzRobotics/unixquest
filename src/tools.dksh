@@ -1,0 +1,87 @@
+# Programs a lesson needs beyond the basics. A lesson can list them in
+# `environment.requires`. Before a practice lab opens, the ones this computer
+# lacks are named, with the command that installs them on the learner's
+# distribution. unixquest only SAYS the command; it never runs it, never uses
+# sudo, and never touches the network.
+#
+# The lab sees the host's /usr read-only, so a program is "there" when
+# /usr/bin/NAME exists.
+
+const PACKAGES = {
+	awk: {apt: "gawk", dnf: "gawk", pacman: "gawk", apk: "gawk"},
+	gcc: {apt: "gcc", dnf: "gcc", pacman: "gcc", apk: "gcc musl-dev"},
+	cc: {apt: "gcc", dnf: "gcc", pacman: "gcc", apk: "gcc musl-dev"},
+	"musl-gcc": {apt: "musl-tools", dnf: "musl-gcc", pacman: "musl", apk: "musl-dev gcc"},
+	make: {apt: "make", dnf: "make", pacman: "make", apk: "make"},
+	gdb: {apt: "gdb", dnf: "gdb", pacman: "gdb", apk: "gdb"},
+	lldb: {apt: "lldb", dnf: "lldb", pacman: "lldb", apk: "lldb"},
+	ld: {apt: "binutils", dnf: "binutils", pacman: "binutils", apk: "binutils"},
+	readelf: {apt: "binutils", dnf: "binutils", pacman: "binutils", apk: "binutils"},
+	objdump: {apt: "binutils", dnf: "binutils", pacman: "binutils", apk: "binutils"},
+	nm: {apt: "binutils", dnf: "binutils", pacman: "binutils", apk: "binutils"},
+	size: {apt: "binutils", dnf: "binutils", pacman: "binutils", apk: "binutils"},
+	ar: {apt: "binutils", dnf: "binutils", pacman: "binutils", apk: "binutils"},
+	strip: {apt: "binutils", dnf: "binutils", pacman: "binutils", apk: "binutils"},
+	file: {apt: "file", dnf: "file", pacman: "file", apk: "file"},
+	ldd: {apt: "libc-bin", dnf: "glibc-common", pacman: "glibc", apk: "musl-utils"},
+}
+const INSTALL = {apt: "sudo apt install", dnf: "sudo dnf install", pacman: "sudo pacman -S", apk: "doas apk add"}
+
+# The package family of this computer: "apt", "dnf", "pacman", "apk" or null.
+pub fn family(osRelease) {
+	var id = ""
+	var like = ""
+	for (line in text.lines(osRelease)) {
+		var m = regex('^(ID|ID_LIKE)=(.*)$').match(line)
+		if (m == null) { continue }
+		var v = text.lower(text.replace(text.replace(m[2], "\"", ""), "'", ""))
+		if (m[1] == "ID") { id = v } else { like = v }
+	}
+	var words = text.split(id + " " + like, " ")
+	for (w in words) {
+		if (w == "debian" || w == "ubuntu") { return "apt" }
+		if (w == "fedora" || w == "rhel" || w == "centos") { return "dnf" }
+		if (w == "arch") { return "pacman" }
+		if (w == "alpine") { return "apk" }
+	}
+	return null
+}
+
+fn thisFamily() {
+	var p = "/etc/os-release"
+	if (path.type(p) != "file") { return null }
+	var body = ""
+	try { body = file.read(p) } catch (e) { return null }
+	return family(body)
+}
+
+# Which of `names` are not in /usr/bin (what the lab can run).
+pub fn missing(names) {
+	var out = []
+	for (n in names) {
+		if (path.type("/usr/bin/${n}") == null) { list.push(out, n) }
+	}
+	return out
+}
+
+# What to tell the learner about missing programs. `fam` is a package family or
+# null (then the general advice is given).
+pub fn advice(names, fam) {
+	var shown = []
+	for (n in names) { list.push(shown, "`${n}`") }
+	var t = "This lesson needs ${text.join(shown, ", ")}, which this computer does not have, so the practice lab would fail with \"not found\".\n"
+	var pk = []
+	for (n in names) {
+		var e = PACKAGES[n] orelse null
+		var name = e == null || fam == null ? null : (e[fam] orelse null)
+		if (name != null && !list.contains(pk, name)) { list.push(pk, name) }
+	}
+	if (fam != null && len(pk) > 0) {
+		t = t + "To install ${len(pk) == 1 ? "it" : "them"}, ask an administrator to run:\n\n    ${INSTALL[fam]} ${text.join(pk, " ")}\n\n"
+	} else {
+		t = t + "Install ${len(names) == 1 ? "it" : "them"} with your system's package manager, then open the lab again.\n\n"
+	}
+	return t + "unixquest never installs anything itself. You can still read the lesson, use the hints and see the solution."
+}
+
+pub fn adviceHere(names) { return advice(names, thisFamily()) }

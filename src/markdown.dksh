@@ -147,3 +147,16 @@ pub fn render(src, color) {
 	}
 	return text.join(done, "\n")
 }
+
+# The widest line, in columns, once colour codes are ignored. Prose is wrapped to
+# WIDTH, but a code block (a diagram, say) is never rewrapped, so a page that holds
+# a wide one is drawn wider when the window allows it.
+pub fn widest(rendered) {
+	var seq = regex('\x1b\[[0-9;]*m')
+	var w = 0
+	for (line in text.split(rendered, "\n")) { w = math.max(w, len(seq.replace(line, ""))) }
+	return w
+}
+
+# How wide to draw a page of `rendered` text in a window with `room` columns.
+pub fn pageWidth(rendered, room) { return math.min(math.max(WIDTH, widest(rendered)), room) }

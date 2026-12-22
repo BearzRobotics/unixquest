@@ -1,0 +1,39 @@
+schema_version = 1
+
+[lesson]
+id = "c-006"
+title = "Debugging with gdb and lldb"
+category = "c"
+revision = 1
+difficulty = 3
+xp = 220
+estimated_minutes = 45
+shells = ["bash", "dksh"]
+prerequisites = ["c-005"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+requires = ["clang", "gdb"]
+
+[[fixtures]]
+source = "counter.c"
+path = "counter.c"
+mode = "0644"
+
+[[objectives]]
+id = "built"
+description = "Build counter.c with debugging information (the -g option) and no optimisation (-O0) into a program called counter."
+check = { type = "file_mode", path = "counter", mode = "0755" }
+
+[[objectives]]
+id = "answer"
+description = "Stop the program at line 14 of counter.c, just after answer is set, and write the value of answer in answer.txt (the number only)."
+check = { type = "file_contents", path = "answer.txt", text = "120\n" }
+
+[[objectives]]
+id = "depth"
+description = "Stop the program when fact is called with n equal to 1. Count the frames of the backtrace, from fact down to main, and write the number in depth.txt."
+check = { type = "file_contents", path = "depth.txt", text = "6\n" }

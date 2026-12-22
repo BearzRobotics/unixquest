@@ -1,0 +1,49 @@
+schema_version = 1
+
+[lesson]
+id = "c-005"
+title = "Map files: what the linker did"
+category = "c"
+revision = 1
+difficulty = 3
+xp = 200
+estimated_minutes = 40
+shells = ["bash", "dksh"]
+prerequisites = ["c-004"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+requires = ["clang", "size"]
+
+[[fixtures]]
+source = "hello.c"
+path = "hello.c"
+mode = "0644"
+
+[[objectives]]
+id = "map"
+description = "Build hello.c into a program called hello and ask the linker to write a map file called hello.map."
+check = { type = "file_mode", path = "hello.map", mode = "0644" }
+
+[[objectives]]
+id = "static-map"
+description = "Build hello.c statically into a program called hello-static, with a map file called static.map."
+check = { type = "file_mode", path = "static.map", mode = "0644" }
+
+[[objectives]]
+id = "section"
+description = "Look in hello.map: in which output section is the code of main? Write that section's name (it starts with a dot) in section.txt."
+check = { type = "file_contents", path = "section.txt", text = ".text\n" }
+
+[[objectives]]
+id = "printf"
+description = "A static program contains the library code it uses. If static.map mentions printf, write yes in has-printf.txt (a command such as grep -q does the looking)."
+check = { type = "file_contents", path = "has-printf.txt", text = "yes\n" }
+
+[[objectives]]
+id = "sizes"
+description = "Save the size report of hello (the size command) in sizes.txt: its first column is how many bytes of code it has."
+check = { type = "file_exists", path = "sizes.txt" }

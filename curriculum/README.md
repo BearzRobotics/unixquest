@@ -47,6 +47,14 @@ redirection-001, find-001, then permissions-001 and -002.
 | textools-003 | Find and replace with sed | textools-001 | bash, dksh | draft; `s///`, `g`, `d`, `-n p`, `-i` (checked with GNU sed) |
 | pipelines-001 | Chaining tools: pipelines, tee and xargs | grep-001, textools-002, textools-003 | bash, dksh | draft; `uniq -c`, `tee`, `xargs -n` (checked with GNU coreutils; ties in `sort -rn` are not relied on) |
 | textools-004 | Columns with awk: sums, tests and totals | textools-002, pipelines-001 | bash, dksh | draft; POSIX awk only; relies on the lab's awk (gawk or mawk; see the sandbox link fix) |
+| c-001 | Your first C program | redirection-001 | bash, dksh | draft; musl and clang; needs `clang` in the lab |
+| c-002 | Values, types and loops | c-001 | bash, dksh | draft; needs `clang` |
+| c-003 | Functions, headers and separate files | c-002, textools-004 | bash, dksh | draft; needs `clang`, `nm`, `awk` |
+| c-004 | Static and dynamic linking | c-003, textools-004 | bash, dksh | draft; needs `clang`, `readelf`, `awk`; counts use awk because `grep -c` exits 1 on zero in dksh |
+| c-005 | Map files: what the linker did | c-004 | bash, dksh | draft; shows the LLD map format; needs `clang`, `size` |
+| c-006 | Debugging with gdb and lldb | c-005 | bash, dksh | draft; needs `clang`, `gdb`; ptrace must be allowed in the lab |
+| make-001 | Make: build only what changed | c-003 | bash, dksh | draft; GNU Make 4; needs `make`, `clang` |
+| cdata-001 | A stack in an array | c-003, editor-001 | bash, dksh | draft; learner completes stack.c; needs `clang` |
 
 ## scripting (DKSH track first)
 

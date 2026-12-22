@@ -1,0 +1,64 @@
+schema_version = 1
+
+[lesson]
+id = "c-003"
+title = "Functions, headers and separate files"
+category = "c"
+revision = 1
+difficulty = 3
+xp = 180
+estimated_minutes = 45
+shells = ["bash", "dksh"]
+prerequisites = ["c-002", "textools-004"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+requires = ["clang", "nm", "awk"]
+
+[[fixtures]]
+source = "calc.h"
+path = "calc.h"
+mode = "0644"
+
+[[fixtures]]
+source = "calc.c"
+path = "calc.c"
+mode = "0644"
+
+[[fixtures]]
+source = "main.c"
+path = "main.c"
+mode = "0644"
+
+[[objectives]]
+id = "objects"
+description = "Compile calc.c and main.c separately into calc.o and main.o (use the -c option)."
+check = { type = "file_mode", path = "calc.o", mode = "0644" }
+
+[[objectives]]
+id = "main-object"
+description = "main.o must exist too."
+check = { type = "file_mode", path = "main.o", mode = "0644" }
+
+[[objectives]]
+id = "linked"
+description = "Link the two object files into a program called calc."
+check = { type = "file_mode", path = "calc", mode = "0755" }
+
+[[objectives]]
+id = "ran"
+description = "Run calc and save what it prints in result.txt."
+check = { type = "file_contents", path = "result.txt", text = "5\n12\n" }
+
+[[objectives]]
+id = "defined"
+description = "Save the names of the functions that calc.o defines, one per line in alphabetical order, in defined.txt."
+check = { type = "file_contents", path = "defined.txt", text = "add\ntriple\n" }
+
+[[objectives]]
+id = "needed"
+description = "Save the names that main.o uses but does not define (what the linker must find) in needed.txt, one per line in alphabetical order. The names from the C library count too."
+check = { type = "file_contents", path = "needed.txt", text = "add\nprintf\ntriple\n" }

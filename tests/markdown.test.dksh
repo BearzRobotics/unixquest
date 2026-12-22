@@ -72,3 +72,13 @@ test "no line of any shipped lesson is wider than 80 columns, apart from code an
 		}
 	}
 }
+
+test "a wide code block widens the page up to the room there is, and ordinary text stays at 80" {
+	var art = md.render("```text\n" + text.repeat("#", 110) + "\n```", true)
+	testing.eq(md.widest(art), 114)
+	testing.eq(md.pageWidth(art, 200), 114)
+	testing.eq(md.pageWidth(art, 100), 100)
+	testing.eq(md.pageWidth(md.render("short", true), 200), 80)
+	var colour = md.render("```console\n$ ls -l\n```", true)
+	testing.eq(md.widest(colour), 4 + len("$ ls -l"))
+}

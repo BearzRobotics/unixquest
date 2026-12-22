@@ -1,0 +1,44 @@
+schema_version = 1
+
+[lesson]
+id = "c-001"
+title = "Your first C program"
+category = "c"
+revision = 1
+difficulty = 2
+xp = 120
+estimated_minutes = 30
+shells = ["bash", "dksh"]
+prerequisites = ["redirection-001"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+requires = ["clang"]
+
+[[fixtures]]
+source = "hello.c"
+path = "hello.c"
+mode = "0644"
+
+[[objectives]]
+id = "built"
+description = "Compile hello.c into a program called hello."
+check = { type = "file_mode", path = "hello", mode = "0755" }
+
+[[objectives]]
+id = "ran"
+description = "Run hello and save what it prints in first.txt."
+check = { type = "file_contents", path = "first.txt", text = "Hello, world!\n" }
+
+[[objectives]]
+id = "edited"
+description = "Change the word world to musl in hello.c, using a command or an editor."
+check = { type = "file_contents", path = "hello.c", text = "#include <stdio.h>\n\nint main(void)\n{\n    printf(\"Hello, musl!\\n\");\n    return 0;\n}\n" }
+
+[[objectives]]
+id = "rebuilt"
+description = "Build the changed program again and save what it prints in second.txt."
+check = { type = "file_contents", path = "second.txt", text = "Hello, musl!\n" }

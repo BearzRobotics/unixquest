@@ -1,0 +1,44 @@
+schema_version = 1
+
+[lesson]
+id = "cdata-001"
+title = "A stack in an array"
+category = "c"
+revision = 1
+difficulty = 4
+xp = 250
+estimated_minutes = 50
+shells = ["bash", "dksh"]
+prerequisites = ["c-003", "editor-001"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+requires = ["clang"]
+
+[[fixtures]]
+source = "stack.h"
+path = "stack.h"
+mode = "0644"
+
+[[fixtures]]
+source = "stack.c"
+path = "stack.c"
+mode = "0644"
+
+[[fixtures]]
+source = "main.c"
+path = "main.c"
+mode = "0644"
+
+[[objectives]]
+id = "built"
+description = "Build the program from main.c and stack.c into a program called stack."
+check = { type = "file_mode", path = "stack", mode = "0755" }
+
+[[objectives]]
+id = "behaviour"
+description = "Complete the four TODO steps in stack.c, then run stack and save its output in result.txt. A correct stack accepts four pushes, refuses the fifth, and gives the items back in the opposite order."
+check = { type = "file_contents", path = "result.txt", text = "push 10 -> ok\npush 20 -> ok\npush 30 -> ok\npush 40 -> ok\npush 50 -> full\npop -> 40\npop -> 30\npop -> 20\npop -> 10\npop -> empty\n" }

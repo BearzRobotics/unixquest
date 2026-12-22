@@ -10,6 +10,7 @@ import "./pager" as pager
 import "./splitview" as splitview
 import "./settings" as prefs
 import "./reference" as reference
+import "./tools" as tools
 import "./library" as library
 import "./progress" as progress
 import "./engine" as engine
@@ -229,6 +230,11 @@ pub class App {
 		return t + "\nPress Enter to open it."
 	}
 
+	# Which of a lesson's required programs this computer lacks. Tests replace
+	# `toolCheck` so they do not depend on what is installed.
+	var toolCheck = null
+	fn missingTools(names) { return self.toolCheck == null ? tools.missing(names) : self.toolCheck(names) }
+
 	# The terms for the Reference, read once.
 	fn termList() {
 		if (self.terms == null) { self.terms = reference.entries(self.lib) }
@@ -447,6 +453,8 @@ pub class App {
 			self.screen.say("The practice lab protects your system, but what the lab shell prints goes straight to your terminal. A lesson can include files that, when shown, change your terminal (its title, clipboard or colours). Only go on if you trust where this lesson came from.")
 			if (!self.screen.confirm("Open a practice lab for this lesson anyway?")) { return }
 		}
+		var absent = self.missingTools(lesson.manifest.environment["requires"] orelse [])
+		if (len(absent) > 0) { self.screen.say(tools.adviceHere(absent)) ; return }
 		var shell = self.chooseShell(l)
 		if (shell == null) { return }
 		var s = engine.Session(self.backend, self.dir, lesson.manifest, lesson.dir)

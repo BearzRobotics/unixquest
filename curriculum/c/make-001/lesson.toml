@@ -1,0 +1,69 @@
+schema_version = 2
+
+[lesson]
+id = "make-001"
+title = "Make: build only what changed"
+category = "c"
+revision = 1
+difficulty = 3
+xp = 200
+estimated_minutes = 45
+shells = ["bash", "dksh"]
+prerequisites = ["c-003"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+requires = ["make", "clang"]
+
+[[fixtures]]
+source = "calc.h"
+path = "calc.h"
+mode = "0644"
+
+[[fixtures]]
+source = "calc.c"
+path = "calc.c"
+mode = "0644"
+
+[[fixtures]]
+source = "main.c"
+path = "main.c"
+mode = "0644"
+
+[[fixtures]]
+source = "Makefile"
+path = "Makefile"
+mode = "0644"
+
+[[objectives]]
+id = "up-to-date"
+description = "Build the program with make, then run make a second time and save what the second run prints in noop.txt."
+check = { type = "file_contents", path = "noop.txt", text = "make: 'calc' is up to date.\n" }
+
+[[objectives]]
+id = "plan"
+description = "Change calc.c (touch calc.c is enough). Without building, ask make what it would run, and save that in plan.txt."
+check = { type = "file_contents", path = "plan.txt", text = "clang -c calc.c\nclang -o calc main.o calc.o\n" }
+
+[[objectives]]
+id = "run"
+description = "Use the run target, quietly, and save the program's output in result.txt."
+check = { type = "file_contents", path = "result.txt", text = "5\n12\n" }
+
+[[objectives]]
+id = "clean-calc"
+description = "Finish with make clean, so the program is gone."
+check = { type = "file_absent", path = "calc" }
+
+[[objectives]]
+id = "clean-main"
+description = "main.o must be gone too."
+check = { type = "file_absent", path = "main.o" }
+
+[[objectives]]
+id = "clean-calc-o"
+description = "And calc.o."
+check = { type = "file_absent", path = "calc.o" }

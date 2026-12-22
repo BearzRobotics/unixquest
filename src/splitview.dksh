@@ -71,7 +71,7 @@ pub fn run(items, title, body, start) {
 		var t = body(at)
 		if (t != lastText) { lastShown = markdown.render(t, true) ; lastText = t }
 		var avail = size.columns - side - 4
-		var w = math.min(markdown.WIDTH, avail)
+		var w = markdown.pageWidth(lastShown, avail)
 		pageRect = {x: side + 2, y: 2, width: avail, height: height - 2}
 		var page = ui.text({x: side + 2, y: 2, width: w, height: height - 2, text: lastShown, styled: true, scroll: pageTop})
 		pageTop = page.scroll

@@ -1,0 +1,54 @@
+schema_version = 1
+
+[lesson]
+id = "c-004"
+title = "Static and dynamic linking"
+category = "c"
+revision = 1
+difficulty = 3
+xp = 200
+estimated_minutes = 40
+shells = ["bash", "dksh"]
+prerequisites = ["c-003", "textools-004"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+requires = ["clang", "readelf", "awk"]
+
+[[fixtures]]
+source = "hello.c"
+path = "hello.c"
+mode = "0644"
+
+[[objectives]]
+id = "dynamic"
+description = "Build hello.c the usual way into a program called hello-dyn."
+check = { type = "file_mode", path = "hello-dyn", mode = "0755" }
+
+[[objectives]]
+id = "static"
+description = "Build hello.c as a static program called hello-static (use the -static option)."
+check = { type = "file_mode", path = "hello-static", mode = "0755" }
+
+[[objectives]]
+id = "needed-dyn"
+description = "Count the shared libraries hello-dyn asks for (the NEEDED lines of readelf -d) and save the number in needed-dyn.txt."
+check = { type = "file_contents", path = "needed-dyn.txt", text = "1\n" }
+
+[[objectives]]
+id = "needed-static"
+description = "Do the same for hello-static and save the number in needed-static.txt."
+check = { type = "file_contents", path = "needed-static.txt", text = "0\n" }
+
+[[objectives]]
+id = "bigger"
+description = "Compare the sizes of the two programs. Write the word static or dynamic in bigger.txt, whichever file is bigger."
+check = { type = "file_contents", path = "bigger.txt", text = "static\n" }
+
+[[objectives]]
+id = "both-run"
+description = "Run both programs. Save the output of hello-dyn and then the output of hello-static together in both.txt."
+check = { type = "file_contents", path = "both.txt", text = "linked!\nlinked!\n" }

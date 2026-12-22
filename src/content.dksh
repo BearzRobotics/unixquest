@@ -32,6 +32,7 @@ const CHECKS = {
 const V2_CHECKS = ["dir_exists", "dir_mode", "file_absent", "symlink_target"]
 const V3_CHECKS = ["script_syntax", "script_run"]
 const V4_CHECKS = ["script_tests"]
+const MAX_REQUIRES = 8
 const MAX_MUTANTS = 6
 const MAX_MUTANT_BYTES = 16384
 const MAX_MUTANT_HINT = 200
@@ -307,7 +308,12 @@ pub fn validateManifest(m) {
 
 	if (checkTable(m, "environment", errs)) {
 		var e = m.environment
-		checkKeys(e, ["backend", "profile", "network", "root"], ["backend", "profile", "network", "root"], "environment", errs)
+		checkKeys(e, ["backend", "profile", "network", "root", "requires"], ["backend", "profile", "network", "root"], "environment", errs)
+		if (list.contains(keysOf(e), "requires")) {
+			var rq = e.requires
+			if (type(rq) != "array" || len(rq) > MAX_REQUIRES) { list.push(errs, "environment.requires: must be a list of at most ${MAX_REQUIRES} program names") }
+			else { for (n in rq) { if (type(n) != "string" || regex('^[a-z][a-z0-9_+-]{0,31}$').match(n) == null) { list.push(errs, "environment.requires: `${n}` is not a plain program name") } } }
+		}
 		if (list.contains(keysOf(e), "backend") && e.backend != "bubblewrap") { list.push(errs, "environment.backend: only `bubblewrap` is allowed in schema v1") }
 		if (list.contains(keysOf(e), "profile") && !isSlug(e.profile)) { list.push(errs, "environment.profile: must be a lowercase slug") }
 		if (list.contains(keysOf(e), "network") && e.network != false) { list.push(errs, "environment.network: must be false in schema v1") }

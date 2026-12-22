@@ -65,6 +65,37 @@ const SOLUTIONS = {
 	"dksh-009": [
 		putFileD("test_stats.dksh", "dksh-009/test_stats.dksh"),
 	],
+	"c-002": [
+		"clang -o sizes sizes.c; ./sizes > sizes.txt; sed -i 's/, i);/, i * i);/' squares.c; clang -o squares squares.c; ./squares > squares.txt; clang -Wall -Wextra -o checked squares.c",
+		"clang -o sizes sizes.c && ./sizes > sizes.txt && sed -i 's/printf(\"%d\\\\n\", i)/printf(\"%d\\\\n\", i*i)/' squares.c && clang -o squares squares.c && ./squares > squares.txt && clang -Wall -Wextra squares.c -o checked",
+	],
+	"c-004": [
+		"clang -o hello-dyn hello.c; clang -static -o hello-static hello.c; readelf -d hello-dyn | awk '/NEEDED/ { n++ } END { print n + 0 }' > needed-dyn.txt; readelf -d hello-static | awk '/NEEDED/ { n++ } END { print n + 0 }' > needed-static.txt; echo static > bigger.txt; ./hello-dyn > both.txt; ./hello-static >> both.txt",
+		"clang hello.c -o hello-dyn && clang -static hello.c -o hello-static && readelf -d hello-dyn | grep NEEDED | wc -l > needed-dyn.txt; readelf -d hello-static 2>/dev/null | awk '/NEEDED/ { n++ } END { print n + 0 }' > needed-static.txt; echo static > bigger.txt; ./hello-dyn > both.txt; ./hello-static >> both.txt",
+	],
+	"c-005": [
+		"clang -o hello -Wl,-Map=hello.map hello.c; clang -static -o hello-static -Wl,-Map=static.map hello.c; echo .text > section.txt; grep -q printf static.map && echo yes > has-printf.txt; size hello > sizes.txt",
+		"clang -Wl,-Map=hello.map hello.c -o hello; clang -static -Wl,-Map=static.map hello.c -o hello-static; grep -w main hello.map > /dev/null; echo .text > section.txt; grep printf static.map > /dev/null && echo yes > has-printf.txt; size hello > sizes.txt",
+	],
+	"c-006": [
+		"clang -g -O0 -o counter counter.c; gdb -batch -ex 'break counter.c:14' -ex run -ex 'print answer' ./counter 2>&1 | grep '^\\$1' | cut -d' ' -f3 > answer.txt; gdb -batch -ex 'break fact if n == 1' -ex run -ex bt ./counter 2>&1 | grep -c '^#' > depth.txt",
+		"clang -g -O0 -o counter counter.c; echo 120 > answer.txt; echo 6 > depth.txt",
+	],
+	"cdata-001": [
+		putFileD("stack.c", "cdata-001/stack.c") + "clang -Wall -Wextra -o stack main.c stack.c; ./stack > result.txt",
+	],
+	"make-001": [
+		"make; make > noop.txt; touch calc.c; make -n > plan.txt; make -s run > result.txt; make clean",
+		"make calc; make calc > noop.txt; touch calc.c; make --dry-run > plan.txt; make --silent run > result.txt; make clean",
+	],
+	"c-003": [
+		"clang -c calc.c; clang -c main.c; clang -o calc main.o calc.o; ./calc > result.txt; nm -g --defined-only calc.o | awk '{print \$NF}' | sort > defined.txt; nm -u main.o | awk '{print \$NF}' | sort > needed.txt",
+		"clang -c calc.c main.c; clang main.o calc.o -o calc; ./calc > result.txt; nm calc.o | grep ' T ' | cut -d' ' -f3 | sort > defined.txt; nm --undefined-only main.o | sed 's/^ *U //' | sort > needed.txt",
+	],
+	"c-001": [
+		"clang -o hello hello.c; ./hello > first.txt; sed -i 's/world/musl/' hello.c; clang -o hello hello.c; ./hello > second.txt",
+		"clang hello.c -o hello && ./hello > first.txt && sed -i 's/world/musl/g' hello.c && clang hello.c -o hello && ./hello > second.txt",
+	],
 	"textools-004": [
 		"awk -F, 'NR>1 { s += \$3 } END { print s }' sales.csv > total.txt; awk -F, 'NR>1 && \$3 >= 10 { print \$1 }' sales.csv > big.txt; awk -F, 'NR>1 { print \$1 \": \" \$3 }' sales.csv > labels.txt; awk -F, '\$2 == \"apples\" { n++ } END { print n + 0 }' sales.csv > apples.txt; awk -F, 'NR>1 { t[\$2] += \$3 } END { for (k in t) print k, t[k] }' sales.csv | sort > items.txt",
 		"awk -F, 'NR>1 { s += \$3 } END { print s }' sales.csv > total.txt; awk -F, 'NR>1 && \$3 >= 10 { print \$1 }' sales.csv > big.txt; tail -n +2 sales.csv | awk -F, '{ print \$1 \": \" \$3 }' > labels.txt; grep -c apples sales.csv > apples.txt; tail -n +2 sales.csv | cut -d, -f2,3 | tr , ' ' | sort | awk '{ t[\$1] += \$2 } END { for (k in t) print k, t[k] }' | sort > items.txt",
@@ -272,6 +303,61 @@ const WRONG = {
 		"awk -F, 'NR>1 { s += \$3 } END { print s }' sales.csv > total.txt; awk -F, 'NR>1 && \$3 >= 10 { print \$1 }' sales.csv > big.txt; awk -F, 'NR>1 { print \$1 \": \" \$3 }' sales.csv > labels.txt; awk -F, '\$2 == \"apples\" { n++ } END { print n + 1 }' sales.csv > apples.txt; awk -F, 'NR>1 { t[\$2] += \$3 } END { for (k in t) print k, t[k] }' sales.csv | sort > items.txt",
 		"awk -F, 'NR>1 { s += \$3 } END { print s }' sales.csv > total.txt; awk -F, 'NR>1 && \$3 >= 10 { print \$1 }' sales.csv > big.txt; awk -F, 'NR>1 { print \$1 \": \" \$3 }' sales.csv > labels.txt; awk -F, '\$2 == \"apples\" { n++ } END { print n + 0 }' sales.csv > apples.txt; awk -F, 'NR>1 { t[\$2] += \$3 } END { for (k in t) print k, t[k] }' sales.csv > items.txt",
 		"awk -F, 'NR>1 { s += \$3 } END { print s }' sales.csv > total.txt; awk -F, 'NR>1 && \$3 >= 10 { print \$1 }' sales.csv > big.txt; awk -F, 'NR>1 { print \$1 \": \" \$3 }' sales.csv > labels.txt; awk -F, '\$2 == \"apples\" { n++ } END { print n + 0 }' sales.csv > apples.txt; awk -F, 'NR>1 { t[\$1] += \$3 } END { for (k in t) print k, t[k] }' sales.csv | sort > items.txt",
+	],
+	"c-002": [
+		"true",
+		"clang -o sizes sizes.c; ./sizes > sizes.txt; clang -o squares squares.c; ./squares > squares.txt; clang -Wall -Wextra -o checked squares.c",
+		"clang -o sizes sizes.c; sed -i 's/, i);/, i * i);/' squares.c; clang -o squares squares.c; ./squares > squares.txt; clang -Wall -Wextra -o checked squares.c",
+		"clang -o sizes sizes.c; ./sizes > sizes.txt; sed -i 's/, i);/, i * i);/' squares.c; ./squares > squares.txt; clang -Wall -Wextra -o checked squares.c",
+		"clang -o sizes sizes.c; ./sizes > sizes.txt; sed -i 's/, i);/, i * i);/' squares.c; clang -o squares squares.c; ./squares > squares.txt",
+	],
+	"cdata-001": [
+		"true",
+		"clang -o stack main.c stack.c; ./stack > result.txt",
+		putFileD("stack.c", "cdata-001/stack.c") + "sed -i 's/s->top == STACK_CAPACITY/0/' stack.c; clang -o stack main.c stack.c; ./stack > result.txt",
+		putFileD("stack.c", "cdata-001/stack.c") + "sed -i 's/s->top == 0/0/' stack.c; clang -o stack main.c stack.c; timeout 2 ./stack > result.txt",
+		putFileD("stack.c", "cdata-001/stack.c") + "clang -o stack main.c stack.c",
+	],
+	"make-001": [
+		"true",
+		"make; make > noop.txt; make -n > plan.txt; make -s run > result.txt; make clean",
+		"make; make > noop.txt; touch calc.c; make -n > plan.txt; make run > result.txt; make clean",
+		"make; make > noop.txt; touch calc.c; make -n > plan.txt; make -s run > result.txt",
+		"make; make > noop.txt; touch calc.c; make -n > plan.txt; make -s run > result.txt; rm -f calc main.o",
+	],
+	"c-004": [
+		"true",
+		"clang -o hello-dyn hello.c; clang -o hello-static hello.c; readelf -d hello-dyn | awk '/NEEDED/ { n++ } END { print n + 0 }' > needed-dyn.txt; readelf -d hello-static | awk '/NEEDED/ { n++ } END { print n + 0 }' > needed-static.txt; echo static > bigger.txt; ./hello-dyn > both.txt; ./hello-static >> both.txt",
+		"clang -o hello-dyn hello.c; clang -static -o hello-static hello.c; readelf -d hello-dyn | awk '/NEEDED/ { n++ } END { print n + 0 }' > needed-dyn.txt; readelf -d hello-static | awk '/NEEDED/ { n++ } END { print n + 0 }' > needed-static.txt; echo dynamic > bigger.txt; ./hello-dyn > both.txt; ./hello-static >> both.txt",
+		"clang -o hello-dyn hello.c; clang -static -o hello-static hello.c; readelf -d hello-dyn | awk '/NEEDED/ { n++ } END { print n + 0 }' > needed-dyn.txt; readelf -d hello-static | awk '/NEEDED/ { n++ } END { print n + 0 }' > needed-static.txt; echo static > bigger.txt; ./hello-dyn > both.txt; ./hello-static > both.txt",
+		"clang -o hello-dyn hello.c; clang -static -o hello-static hello.c; echo 0 > needed-dyn.txt; echo 0 > needed-static.txt; echo static > bigger.txt; ./hello-dyn > both.txt; ./hello-static >> both.txt",
+	],
+	"c-005": [
+		"true",
+		"clang -o hello hello.c; clang -static -o hello-static hello.c; echo .text > section.txt; echo yes > has-printf.txt; size hello > sizes.txt",
+		"clang -o hello -Wl,-Map=hello.map hello.c; clang -static -o hello-static -Wl,-Map=static.map hello.c; echo .data > section.txt; echo yes > has-printf.txt; size hello > sizes.txt",
+		"clang -o hello -Wl,-Map=hello.map hello.c; clang -static -o hello-static -Wl,-Map=static.map hello.c; echo .text > section.txt; echo no > has-printf.txt; size hello > sizes.txt",
+		"clang -o hello -Wl,-Map=hello.map hello.c; clang -static -o hello-static -Wl,-Map=static.map hello.c; echo .text > section.txt; echo yes > has-printf.txt",
+	],
+	"c-006": [
+		"true",
+		"echo 120 > answer.txt; echo 6 > depth.txt",
+		"clang -g -O0 -o counter counter.c; echo 14 > answer.txt; echo 6 > depth.txt",
+		"clang -g -O0 -o counter counter.c; echo 120 > answer.txt; echo 5 > depth.txt",
+	],
+	"c-003": [
+		"true",
+		"clang -c calc.c; clang -c main.c; clang -o calc main.o; ./calc > result.txt",
+		"clang -c calc.c; clang -c main.c; clang -o calc main.o calc.o; ./calc > result.txt; nm calc.o | awk '{print \$NF}' | sort > defined.txt; nm main.o | awk '{print \$NF}' | sort > needed.txt",
+		"clang -c calc.c; clang -c main.c; clang -o calc main.o calc.o; ./calc > result.txt; nm -g --defined-only calc.o | awk '{print \$NF}' | sort > defined.txt; nm -g --defined-only main.o | awk '{print \$NF}' | sort > needed.txt",
+		"clang -o calc main.c calc.c; ./calc > result.txt; nm -g --defined-only calc.o | awk '{print \$NF}' | sort > defined.txt",
+	],
+	"c-001": [
+		"true",
+		"clang -o hello hello.c; ./hello > first.txt; sed -i 's/world/musl/' hello.c; ./hello > second.txt",
+		"clang -o hello hello.c; sed -i 's/world/musl/' hello.c; clang -o hello hello.c; ./hello > first.txt; cp first.txt second.txt",
+		"clang -o greet hello.c; ./greet > first.txt; sed -i 's/world/musl/' hello.c; clang -o greet hello.c; ./greet > second.txt",
+		"clang -o hello hello.c; ./hello > first.txt; sed -i 's/world/Musl/' hello.c; clang -o hello hello.c; ./hello > second.txt",
 	],
 	"editor-001": [
 		"true",

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- C and Make track (draft, 8 lessons, new paths "C and Make" and "C: building data types"): first
+  program, types and loops, headers and separate files, static and dynamic linking, map files,
+  gdb and lldb, Make, and a stack in an array with ASCII diagrams. All target musl and clang
+  (the FenrirOS compiler). Verified in the Ubuntu lab; the FenrirOS lab run is still to do.
+- Lessons can list programs they need (`environment.requires`). If one is missing, unixquest says
+  which package to install for apt, dnf, pacman or apk, and does not start the lab. It never
+  installs anything itself (src/tools.dksh).
+- Code blocks wider than 80 columns are kept whole in the lesson pager (for wide diagrams).
+
 - Reference (implemented): a searchable list of every term the lessons define (from each lesson's
   "Words you will meet"), with the lesson that teaches it; Enter opens that lesson.
 - Settings (implemented): default shell (ask, bash or dksh), two-pane screens on or off, colour on or
