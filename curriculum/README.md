@@ -60,6 +60,7 @@ lessons come first. Bash scripting lessons are planned and not written yet.
 | dksh-007 | Reading input and files | dksh-006 | dksh | draft; schema 3 |
 | dksh-008 | When things go wrong: try, catch, finally | dksh-007 | dksh | draft; schema 3 |
 | dksh-010 | Finding and fixing bugs | dksh-008 | dksh | draft; schema 3 |
+| dksh-011 | A menu for your script: the ui library | dksh-010 | dksh | draft; schema 3 |
 
 Planned next in this track: arguments and exit status, conditionals, loops,
 functions, reading input, errors and debugging; then the same topics for Bash.

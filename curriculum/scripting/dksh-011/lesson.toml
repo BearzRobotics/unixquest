@@ -1,0 +1,42 @@
+schema_version = 3
+
+[lesson]
+id = "dksh-011"
+title = "A menu for your script: the ui library"
+category = "scripting"
+revision = 1
+difficulty = 4
+xp = 250
+estimated_minutes = 45
+shells = ["dksh"]
+prerequisites = ["dksh-010"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+
+[[objectives]]
+id = "syntax-ok"
+description = "launcher.dksh exists and has no syntax errors."
+check = { type = "script_syntax", path = "launcher.dksh", shell = "dksh" }
+
+[[objectives]]
+id = "menu"
+description = "launcher.dksh shows the menu Main menu with Say hello, Count to three and Quit using ui.menu. Say hello prints Hello!, Count to three prints 1, 2 and 3 on separate lines, and each choice returns to the menu."
+check = { type = "script_run", path = "launcher.dksh", shell = "dksh", cases = [
+  { args = [], stdin = "1\n2\n3\nn\n3\ny\n", stdout = "Main menu\n1) Say hello\n2) Count to three\n3) Quit\nChoose [1]: Hello!\nMain menu\n1) Say hello\n2) Count to three\n3) Quit\nChoose [1]: 1\n2\n3\nMain menu\n1) Say hello\n2) Count to three\n3) Quit\nChoose [1]: Really quit? [y/N] Main menu\n1) Say hello\n2) Count to three\n3) Quit\nChoose [1]: Really quit? [y/N] Goodbye\n", status = 0 },
+  { args = [], stdin = "", stdout = "Main menu\n1) Say hello\n2) Count to three\n3) Quit\nChoose [1]: Goodbye\n", status = 0 },
+  { args = [], stdin = "cou\n3\ny\n", stdout = "Main menu\n1) Say hello\n2) Count to three\n3) Quit\nChoose [1]: 1\n2\n3\nMain menu\n1) Say hello\n2) Count to three\n3) Quit\nChoose [1]: Really quit? [y/N] Goodbye\n", status = 0 },
+  { args = [], stdin = "9\n1\n3\ny\n", stdout = "Main menu\n1) Say hello\n2) Count to three\n3) Quit\nChoose [1]: Choose [1]: Hello!\nMain menu\n1) Say hello\n2) Count to three\n3) Quit\nChoose [1]: Really quit? [y/N] Goodbye\n", status = 0 },
+] }
+
+[[objectives]]
+id = "quit"
+description = "Quit asks ui.confirm Really quit? and leaves only on yes. When there is no more input the script leaves too. It always ends by printing Goodbye."
+check = { type = "script_run", path = "launcher.dksh", shell = "dksh", cases = [
+  { args = [], stdin = "3\ny\n", stdout = "Main menu\n1) Say hello\n2) Count to three\n3) Quit\nChoose [1]: Really quit? [y/N] Goodbye\n", status = 0 },
+  { args = [], stdin = "", stdout = "Main menu\n1) Say hello\n2) Count to three\n3) Quit\nChoose [1]: Goodbye\n", status = 0 },
+  { args = [], stdin = "3\n\n3\ny\n", stdout = "Main menu\n1) Say hello\n2) Count to three\n3) Quit\nChoose [1]: Really quit? [y/N] Main menu\n1) Say hello\n2) Count to three\n3) Quit\nChoose [1]: Really quit? [y/N] Goodbye\n", status = 0 },
+] }

@@ -29,6 +29,10 @@ fn put(body, name) { return "echo '" + body + "' > " + name }
 # Solutions mirror each lesson's solution.md. Alternates prove the check
 # accepts different valid methods.
 const SOLUTIONS = {
+	"dksh-011": [
+		put('var items = ["Say hello", "Count to three", "Quit"]; while (true) { var choice = ui.menu(items, {title: "Main menu"}); if (choice == null) { break }; if (choice == 0) { print("Hello!\n") } else if (choice == 1) { for (i in 1..4) { print("${i}\n") } } else { if (ui.confirm("Really quit?")) { break } } }; print("Goodbye\n")', "launcher.dksh"),
+		put('var running = true; while (running) { var c = ui.menu(["Say hello", "Count to three", "Quit"], {title: "Main menu"}); if (c == 0) { print("Hello!\n") } else if (c == 1) { print("1\n2\n3\n") } else if (c == 2) { running = !ui.confirm("Really quit?") } else { running = false } }; print("Goodbye\n")', "launcher.dksh"),
+	],
 	"dksh-010": [
 		"sed -i 's/int(args\\[0\\]$/int(args[0])/; s/1\\.\\.n)/1..n + 1)/; s/totl/total/' report.dksh",
 		"cat > report.dksh <<< '" + 'var n = int(args[0])
@@ -147,6 +151,20 @@ print("${opts.prefix}${line}\n")' + "'",
 
 # Wrong attempts that must NOT pass every objective.
 const WRONG = {
+	"dksh-011": [
+		"true",
+		put('var items = ["Say hello", "Count to three", "Quit"]; while (true) { var choice = ui.menu(items, {title: "Menu"}); if (choice == null) { break }; if (choice == 0) { print("Hello!\n") } else if (choice == 1) { for (i in 1..4) { print("${i}\n") } } else { if (ui.confirm("Really quit?")) { break } } }; print("Goodbye\n")', "launcher.dksh"),
+		put('var items = ["Say hello", "Quit", "Count to three"]; while (true) { var choice = ui.menu(items, {title: "Main menu"}); if (choice == null) { break }; if (choice == 0) { print("Hello!\n") } else if (choice == 1) { for (i in 1..4) { print("${i}\n") } } else { if (ui.confirm("Really quit?")) { break } } }; print("Goodbye\n")', "launcher.dksh"),
+		put('var items = ["Say hello", "Count to three", "Quit"]; while (true) { var choice = ui.menu(items, {title: "Main menu"}); if (choice == null) { break }; if (choice == 0) { print("Hello!\n") } else if (choice == 1) { for (i in 1..4) { print("${i}\n") } } else { break } }; print("Goodbye\n")', "launcher.dksh"),
+		put('var items = ["Say hello", "Count to three", "Quit"]; while (true) { var choice = ui.menu(items, {title: "Main menu"}); if (choice == null) { break }; if (choice == 0) { print("Hello!\n") } else if (choice == 1) { for (i in 1..4) { print("${i}\n") } } else { ui.confirm("Really quit?") } }; print("Goodbye\n")', "launcher.dksh"),
+		put('var items = ["Say hello", "Count to three", "Quit"]; while (true) { var choice = ui.menu(items, {title: "Main menu"}); if (choice == null) { break }; if (choice == 0) { print("Hello!\n") } else if (choice == 1) { for (i in 1..4) { print("${i}\n") } } else { if (ui.confirm("Quit?")) { break } } }; print("Goodbye\n")', "launcher.dksh"),
+		put('var items = ["Say hello", "Count to three", "Quit"]; while (true) { var choice = ui.menu(items, {title: "Main menu"}); if (choice == 0) { print("Hello!\n") } else if (choice == 1) { for (i in 1..4) { print("${i}\n") } } else { if (ui.confirm("Really quit?")) { break } } }; print("Goodbye\n")', "launcher.dksh"),
+		put('var items = ["Say hello", "Count to three", "Quit"]; while (true) { var choice = ui.menu(items, {title: "Main menu"}); if (choice == null) { break }; if (choice == 0) { print("Hello!\n") } else if (choice == 1) { for (i in 1..4) { print("${i}\n") } } else { if (ui.confirm("Really quit?")) { break } } }; print("Bye\n")', "launcher.dksh"),
+		put('var items = ["Say hello", "Count to three", "Quit"]; while (true) { var choice = ui.menu(items, {title: "Main menu"}); if (choice == null) { break }; if (choice == 0) { print("Hello!\n") } else if (choice == 1) { for (i in 0..3) { print("${i}\n") } } else { if (ui.confirm("Really quit?")) { break } } }; print("Goodbye\n")', "launcher.dksh"),
+		put('var items = ["Say hello", "Count to three", "Quit"]; while (true) { var choice = ui.menu(items, {title: "Main menu"}); if (choice == null) { break }; if (choice == 0) { print("Hello\n") } else if (choice == 1) { for (i in 1..4) { print("${i}\n") } } else { if (ui.confirm("Really quit?")) { break } } }; print("Goodbye\n")', "launcher.dksh"),
+		put('var items = ["Say hello", "Count to three", "Quit"]; if (true) { var choice = ui.menu(items, {title: "Main menu"}); if (choice == null) { break }; if (choice == 0) { print("Hello!\n") } else if (choice == 1) { for (i in 1..4) { print("${i}\n") } } else { if (ui.confirm("Really quit?")) { break } } }; print("Goodbye\n")', "launcher.dksh"),
+		put('var items = ["Say hello", "Count to three", "Quit"]; for (i in 0..3) { print("${i + 1}) ${items[i]}\n") }; print("Goodbye\n")', "launcher.dksh"),
+	],
 	"dksh-010": [
 		"true",
 		"sed -i 's/int(args\\[0\\]$/int(args[0])/' report.dksh",

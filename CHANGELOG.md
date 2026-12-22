@@ -27,6 +27,7 @@
 - dksh-007 "Reading input and files" (standard input, `file.lines`, `input()`, trimming and splitting, writing files).
 - dksh-008 "When things go wrong: try, catch, finally" (`try`/`catch`/`finally`, error classes, `error()`).
 - dksh-010 "Finding and fixing bugs" (`dksh -n`, `--explain`, `-x`, `printErr`, a broken script to repair).
+- dksh-011 "A menu for your script: the ui library" (`ui.menu`, `ui.confirm`, `ui.input`, `ui.view`; tested through the text-level fallback).
 
 - Proposal (not implemented, not approved): docs/SCRIPT-VALIDATION-PROPOSAL.md,
   a data-only way to check learners' scripts by running them in a separate judge
