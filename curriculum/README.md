@@ -58,6 +58,7 @@ lessons come first. Bash scripting lessons are planned and not written yet.
 | dksh-005 | Lists and loops | dksh-004 | dksh | draft; schema 3 |
 | dksh-006 | Functions: naming a piece of work | dksh-005 | dksh | draft; schema 3 |
 | dksh-007 | Reading input and files | dksh-006 | dksh | draft; schema 3 |
+| dksh-008 | When things go wrong: try, catch, finally | dksh-007 | dksh | draft; schema 3 |
 
 Planned next in this track: arguments and exit status, conditionals, loops,
 functions, reading input, errors and debugging; then the same topics for Bash.

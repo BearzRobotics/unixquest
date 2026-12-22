@@ -25,6 +25,7 @@
 - dksh-005 "Lists and loops" (`for`, `while`, ranges, `continue`/`break`, `file.list`, accumulators).
 - dksh-006 "Functions: naming a piece of work" (`fn`, parameters, `return`, defaults, scope).
 - dksh-007 "Reading input and files" (standard input, `file.lines`, `input()`, trimming and splitting, writing files).
+- dksh-008 "When things go wrong: try, catch, finally" (`try`/`catch`/`finally`, error classes, `error()`).
 
 - Proposal (not implemented, not approved): docs/SCRIPT-VALIDATION-PROPOSAL.md,
   a data-only way to check learners' scripts by running them in a separate judge
