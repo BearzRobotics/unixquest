@@ -23,6 +23,7 @@
 - dksh-003 "Exit status" (`status()`, `exit(n)`, scripts that stop on failure, `if`/`||` on commands).
 - dksh-004 "Making decisions" (`if`/`else if`, comparison and logic operators, `path.type`, `path.stat`).
 - dksh-005 "Lists and loops" (`for`, `while`, ranges, `continue`/`break`, `file.list`, accumulators).
+- dksh-006 "Functions: naming a piece of work" (`fn`, parameters, `return`, defaults, scope).
 
 - Proposal (not implemented, not approved): docs/SCRIPT-VALIDATION-PROPOSAL.md,
   a data-only way to check learners' scripts by running them in a separate judge

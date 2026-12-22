@@ -56,6 +56,7 @@ lessons come first. Bash scripting lessons are planned and not written yet.
 | dksh-003 | Exit status: telling the shell how it went | dksh-002 | dksh | draft; schema 3 |
 | dksh-004 | Making decisions in a script | dksh-003 | dksh | draft; schema 3 |
 | dksh-005 | Lists and loops | dksh-004 | dksh | draft; schema 3 |
+| dksh-006 | Functions: naming a piece of work | dksh-005 | dksh | draft; schema 3 |
 
 Planned next in this track: arguments and exit status, conditionals, loops,
 functions, reading input, errors and debugging; then the same topics for Bash.
