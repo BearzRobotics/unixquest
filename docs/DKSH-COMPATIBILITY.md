@@ -4,6 +4,14 @@ Status: first probe pass. Only rows marked **verified** were run against the
 installed interpreter; **documented** rows come from the upstream docs and
 source and still need a probe before the code relies on them.
 
+Update 2026-12-21: the installed dksh on the development machine is now
+`0.16.0-alpha.6` (it has `sys.requires`, `sys.version`, the `pty` group and
+`term.writeRaw`). The full local suite passes on it (578 transcript checks, 0
+failures). The FenrirOS test machine still has alpha.5, so the code must keep
+working on both until the minimum is raised on purpose; nothing in unixquest uses
+the alpha.6-only functions yet. The text below was measured on alpha.5 unless it
+says otherwise.
+
 Tested runtime: `dksh 0.16.0-alpha.5` (`/usr/bin/dksh`), Linux 7.0.0-48-generic,
 bubblewrap 0.11.1. The local upstream source at `/stuff/git/dksh` is commit
 `29e79be` (`build.zig.zon` version 0.16.0-alpha.5), the same version.
