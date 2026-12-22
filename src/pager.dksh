@@ -1,0 +1,59 @@
+# Reading a lesson. On a colour terminal this is a small full-screen reader that
+# shows the lesson with colour (headings, code, commands); otherwise (a pipe,
+# TERM=dumb, NO_COLOR) it falls back to plain text in dksh's own pager.
+# `body` is lesson text that display.block() already made safe, so no lesson can
+# put an escape code on the screen: only the colours added by src/markdown.dksh
+# reach the terminal.
+#
+# Keys: Up/Down or j/k line, PageUp/PageDown or b/space page, u/d half a page,
+# Home/g top, End/G bottom, mouse wheel, q or Esc back.
+
+import "./markdown" as markdown
+
+pub fn show(body, title) {
+	var caps = ui.caps()
+	if (caps.level == "text" || caps.colors == "none") {
+		ui.view(markdown.render(body, false), {title: title})
+		return null
+	}
+	var styled = markdown.render(body, true)
+	var top = 0
+	var anchor = null
+	var shown = 0
+
+	fn draw(full) {
+		var size = term.size()
+		if (full) {
+			term.clear()
+			ui.label({width: size.columns, text: title, align: "center", reverse: true})
+		}
+		var page = ui.text({x: 1, y: 1, width: size.columns - 2, height: size.rows - 2, text: styled, styled: true, scroll: top})
+		top = page.scroll
+		shown = size.rows - 2
+		ui.status("Up/Down PgUp/PgDn scroll   Home/End   q or Esc: back")
+		return null
+	}
+
+	fn key(k) {
+		var page = math.max(1, shown - 2)
+		if (k == "q" || k == "escape") { return "quit" }
+		if (k == "up" || k == "k") { top = math.max(0, top - 1) }
+		else if (k == "down" || k == "j" || k == "enter") { top += 1 }
+		else if (k == "pageup" || k == "b" || k == "ctrl-b") { top = math.max(0, top - page) }
+		else if (k == "pagedown" || k == " " || k == "f" || k == "ctrl-f") { top += page }
+		else if (k == "u") { top = math.max(0, top - math.floor(page / 2)) }
+		else if (k == "d") { top += math.floor(page / 2) }
+		else if (k == "home" || k == "g") { top = 0 }
+		else if (k == "end" || k == "G") { top = 1000000 }
+		return null
+	}
+
+	fn mouse(event) {
+		if (event.action == "wheel-up") { top = math.max(0, top - 3) }
+		if (event.action == "wheel-down") { top += 3 }
+		return null
+	}
+
+	ui.run({draw: draw, key: key, mouse: mouse})
+	return null
+}

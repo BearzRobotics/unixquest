@@ -2,11 +2,15 @@
 
 ## Unreleased
 
-- Lessons and solutions are no longer shown as raw Markdown. The reader removes `#`, `**`
-  and backtick marks, underlines headings, turns list marks into `*`, indents code
-  blocks and joins hard-wrapped lines so the pager wraps them once. Colour is not used:
-  dksh's `ui.view` pager cannot show colour codes. Lesson text still cannot inject
-  terminal codes (tests/markdown.test.dksh).
+- Lessons and solutions are no longer shown as raw Markdown, and shell commands and code
+  are coloured. On a colour terminal a small full-screen reader (src/pager.dksh) shows
+  headings, bold, code and lists with style; commands (`$ ` lines in `console` blocks, and
+  `sh`/`bash` blocks) get a coloured prompt, command, options, strings, variables, pipes and
+  redirections, and `dksh` and `toml` blocks get keywords, numbers, strings and comments.
+  With NO_COLOR, TERM=dumb or no terminal the reader shows plain text: the `#`, `**` and
+  backtick marks are removed, headings are underlined, code is indented and hard-wrapped
+  lines are joined. Lesson text still cannot inject terminal codes (tests/markdown.test.dksh,
+  tests/highlight.test.dksh).
 
 ## 0.1.0 - 2026-12-22
 

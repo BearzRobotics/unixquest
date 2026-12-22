@@ -1,0 +1,70 @@
+# Colour for code in lessons: right words get the right colour, and nothing can
+# smuggle a terminal code through.
+import "../src/highlight" as h
+import "../src/markdown" as md
+import "../src/display" as display
+
+const E = "\x1b["
+fn c(codes, s) { return "${E}${codes}m${s}${E}0m" }
+
+test "a console command line colours the prompt, command, option, string, pipe and redirect" {
+	testing.eq(h.line("console", "$ ls -l \"a b\" | wc > out"),
+		c("1;32", "$") + " " + c("1;33", "ls") + " " + c("94", "-l") + " " + c("32", "\"a b\"") + " " + c("1;35", "|") + " " + c("1;33", "wc") + " " + c("1;35", ">") + " out")
+}
+
+test "program output in a console block stays plain, and a comment is dimmed" {
+	testing.eq(h.line("console", "-rw-r--r-- 1 me"), "-rw-r--r-- 1 me")
+	testing.eq(h.line("console", "$ true # why"), c("1;32", "$") + " " + c("1;33", "true") + " " + c("2", "# why"))
+}
+
+test "variables and the word after && or ; are coloured; NAME=value is not taken for a command" {
+	var out = h.line("sh", 'x=1 echo $HOME && cat ${F}; ls')
+	testing.eq(text.contains(out, c("36", '$HOME')), true)
+	testing.eq(text.contains(out, c("36", '${F}')), true)
+	testing.eq(text.contains(out, c("1;33", "cat")), true)
+	testing.eq(text.contains(out, c("1;33", "ls")), true)
+	testing.eq(text.contains(out, c("36", "x=1")), true)
+}
+
+test "an unclosed quote colours to the end of the line and does not fail" {
+	testing.eq(h.line("sh", "echo 'abc"), c("1;33", "echo") + " " + c("32", "'abc"))
+}
+
+test "dksh code: keywords, numbers, strings and comments" {
+	var out = h.line("dksh", "fn f(x) { return 3 }  # done")
+	testing.eq(text.contains(out, c("35", "fn")), true)
+	testing.eq(text.contains(out, c("35", "return")), true)
+	testing.eq(text.contains(out, c("33", "3")), true)
+	testing.eq(text.contains(out, c("2", "# done")), true)
+}
+
+test "toml tables, keys and values; an unknown language is returned unchanged" {
+	testing.eq(h.line("toml", "[a]"), c("1;33", "[a]"))
+	testing.eq(h.line("toml", "n = 5"), c("36", "n ") + "=" + c("33", " 5"))
+	testing.eq(h.line("text", "$ rm -rf x"), "$ rm -rf x")
+}
+
+test "a four-backtick block can show three-backtick lines, and the language comes from the fence" {
+	var out = md.render("````text\n```console\n$ ls\n```\n````\nafter", true)
+	testing.eq(out, "    ```console\n    $ ls\n    ```\nafter")
+	var o2 = md.render("```console\n$ ls\n```", true)
+	testing.eq(o2, "    " + c("1;32", "$") + " " + c("1;33", "ls"))
+}
+
+test "after rendering every shipped lesson in colour, the only escape codes are the colour codes" {
+	var seq = regex('\x1b\[[0-9;]*m')
+	var seen = 0
+	for (cat in file.list("curriculum")) {
+		if (path.type("curriculum/${cat}") != "dir") { continue }
+		for (id in file.list("curriculum/${cat}")) {
+			for (name in ["lesson.md", "solution.md"]) {
+				var f = "curriculum/${cat}/${id}/${name}"
+				if (path.type(f) != "file") { continue }
+				var out = md.render(display.block(file.read(f)), true)
+				testing.eq(text.contains(seq.replace(out, ""), "\x1b"), false)
+				seen += 1
+			}
+		}
+	}
+	testing.eq(seen > 40, true)
+}

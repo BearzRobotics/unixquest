@@ -6,7 +6,7 @@
 # menu says so. There is no host-shell fallback anywhere.
 
 import "./display" as display
-import "./markdown" as markdown
+import "./pager" as pager
 import "./library" as library
 import "./progress" as progress
 import "./engine" as engine
@@ -24,10 +24,10 @@ pub class RealUi {
 		var i = ui.menu(["Stay in the lab", "Leave the lab (the files in it are discarded)"], {title: question})
 		return i == null || i == 1
 	}
-	# Lessons are Markdown: show them as readable plain text (no marks like ## or
-	# **). dksh's ui.view pager cannot display colour codes, so none are added.
-	# `body` is already made safe by display.block.
-	fn view(body, title) { ui.view(markdown.render(body, false), {title: title}) }
+	# Lessons are Markdown. pager.show draws them with colour on a colour terminal
+	# and as plain readable text elsewhere. `body` is already made safe by
+	# display.block, so lesson text cannot send a terminal code.
+	fn view(body, title) { pager.show(body, title) }
 	fn say(message) { print(message + "\n") }
 }
 

@@ -4,12 +4,16 @@
 # turned into the four characters \x1b). With color false the output has no
 # codes at all (NO_COLOR, or a screen that cannot show them).
 #
-# The dksh ui.view pager shows an ESC as a replacement character, so the real
-# screen uses color false; the colour path is for a future styled viewer.
+# dksh's ui.view pager cannot show colour, so on a colour terminal src/pager.dksh
+# draws the colour version with ui.text; elsewhere the plain version is used.
+#
+# Code blocks get colour from src/highlight.dksh by the word after the fence.
 #
 # Handled: # headings, **bold**, `code`, code fences, "- " and "* " lists,
 # "> " quotes, [text](url) links. Anything else is shown as written, which is
 # what a plain-text reader would expect (tables keep their pipes).
+
+import "./highlight" as highlight
 
 const ESC = "\x1b["
 const RESET = "\x1b[0m"
@@ -63,13 +67,24 @@ pub fn render(src, color) {
 	var prefix = ""       # what that line starts with (indent, bullet)
 	var raw = ""          # its text so far, before inline marks (a code span can
 	                      # run across the wrapped lines of a paragraph)
-	var fenceRe = regex('^\s*```')
+	var fenceOpen = regex('^\s*(`{3,})\s*([A-Za-z0-9_+-]*)\s*$')
+	var fenceClose = regex('^\s*(`{3,})\s*$')
+	var fenceLen = 0
+	var lang = ""
 	var head = regex('^(#{1,6})\s+(.*)$')
 	var bullet = regex('^(\s*)[-*]\s+(.*)$')
 	var numbered = regex('^(\s*[0-9]+[.)]\s+)(.*)$')
 	for (line in text.split(src, "\n")) {
-		if (fenceRe.match(line) != null) { inFence = !inFence ; open = false ; continue }
-		if (inFence) { list.push(out, "    " + sgr(color, "36", line)) ; continue }
+		# A fence closes with a line of at least as many backticks as opened it, so a
+		# four-backtick block can show three-backtick lines inside.
+		if (inFence) {
+			var fc = fenceClose.match(line)
+			if (fc != null && len(fc[1]) >= fenceLen) { inFence = false ; continue }
+			list.push(out, "    " + (color ? highlight.line(lang, line) : line))
+			continue
+		}
+		var fo = fenceOpen.match(line)
+		if (fo != null) { inFence = true ; fenceLen = len(fo[1]) ; lang = fo[2] ; open = false ; continue }
 		if (text.trim(line) == "") { if (len(out) > 0 && out[len(out) - 1] != "") { list.push(out, "") } ; open = false ; continue }
 		var h = head.match(line)
 		if (h != null) {

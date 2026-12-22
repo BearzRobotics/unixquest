@@ -111,6 +111,13 @@ failure. Never grant completion on infrastructure error.
 - hints.md: ordered numbered progressively stronger hints.
 - solution.md: explanation and at least one verified solution.
 - fixtures/: deterministic initial data. The controller must not execute it.
+- Markdown the reader shows (implemented): `#` headings, `**bold**`, `` `code` ``,
+  `-`/`*` and numbered lists, `>` quotes, `[text](url)` links, tables (shown as
+  written) and fenced code blocks. Name the language after the opening fence for
+  colour: `console` (lines starting `$ ` are commands; other lines are output),
+  `sh`, `bash`, `dksh` or `toml`; `text` and a bare fence are not coloured. A fence
+  closes with at least as many backticks as opened it. Other Markdown (images, HTML,
+  nested lists beyond one level) is not interpreted.
 - Use portable utility invocations or declare profile-specific requirements.
 - Include reset expectations and negative tests. Never expect literal command
   replay when an equivalent resulting state is valid.

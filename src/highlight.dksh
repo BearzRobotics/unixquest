@@ -1,0 +1,115 @@
+# Colour for the code in lessons. Input is text that display.block() has already
+# made safe (it contains no ESC), so the only escape codes in the output are the
+# ones added here. Nothing is run or interpreted; this only looks at characters.
+#
+#   line(lang, s)   one line of a code block. lang is the word after the opening
+#                   fence: "console" (lines starting "$ " are commands, other
+#                   lines are program output and stay plain), "sh"/"bash",
+#                   "dksh", "toml"; anything else is returned unchanged.
+#
+# Colours: commands bold yellow, options blue, strings green, variables cyan,
+# pipes and redirections bold magenta, comments dim, keywords magenta, numbers
+# yellow, the "$" prompt bold green.
+
+const ESC = "\x1b["
+const RESET = "\x1b[0m"
+
+fn sgr(codes, s) { return s == "" ? s : "${ESC}${codes}m${s}${RESET}" }
+
+const DKSH_WORDS = ["fn", "var", "const", "if", "else", "for", "while", "in", "return", "break", "continue", "import", "as", "pub", "try", "catch", "finally", "test", "class", "true", "false", "null", "orelse"]
+const OP_CHARS = "|&;<>"
+const STOP_CHARS = " \t'\"$|&;<>"
+
+fn isSpace(c) { return c == " " || c == "\t" }
+fn isDigit(c) { return c >= "0" && c <= "9" && len(c) == 1 }
+fn isWordChar(c) { return len(c) == 1 && ((c >= "a" && c <= "z") || (c >= "A" && c <= "Z") || isDigit(c) || c == "_") }
+fn has(set, c) { return text.contains(set, c) }
+fn part(ch, a, b) { return text.join(ch[a..b], "") }
+
+# A shell command line ("sh") or a line of dksh code ("dksh").
+fn code(s, mode) {
+	var ch = text.chars(s)
+	var n = len(ch)
+	var i = 0
+	var out = ""
+	var cmd = mode == "sh"       # the next word is a command name
+	while (i < n) {
+		var c = ch[i]
+		if (isSpace(c)) { out = out + c ; i += 1 ; continue }
+		if (c == "#" && (i == 0 || isSpace(ch[i - 1]))) { out = out + sgr("2", part(ch, i, n)) ; break }
+		if (c == "'" || c == "\"") {
+			var j = i + 1
+			while (j < n && ch[j] != c) { if (c == "\"" && ch[j] == "\\") { j += 1 } ; j += 1 }
+			j = math.min(j + 1, n)
+			out = out + sgr("32", part(ch, i, j))
+			i = j
+			cmd = false
+			continue
+		}
+		if (c == "$" && mode == "sh") {
+			var j = i + 1
+			if (j < n && ch[j] == "{") { while (j < n && ch[j] != "}") { j += 1 } ; j = math.min(j + 1, n) }
+			else if (j < n && ch[j] == "(") { j += 1 ; out = out + sgr("36", part(ch, i, j)) ; i = j ; cmd = true ; continue }
+			else if (j < n && isWordChar(ch[j])) { while (j < n && isWordChar(ch[j])) { j += 1 } }
+			else if (j < n) { j += 1 }
+			out = out + sgr("36", part(ch, i, j))
+			i = j
+			cmd = false
+			continue
+		}
+		if (mode == "sh" && (has(OP_CHARS, c) || (isDigit(c) && i + 1 < n && (ch[i + 1] == ">" || ch[i + 1] == "<")))) {
+			var j = i + 1
+			while (j < n && has(OP_CHARS, ch[j])) { j += 1 }
+			if (j < n && isDigit(ch[j]) && ch[j - 1] == "&") { j += 1 }
+			var op = part(ch, i, j)
+			out = out + sgr("1;35", op)
+			i = j
+			if (has(op, "|") || has(op, "&") || has(op, ";")) { cmd = true }
+			continue
+		}
+		var j = i + 1
+		while (j < n && !has(mode == "sh" ? STOP_CHARS : " \t'\"", ch[j]) && !(mode == "dksh" && !isWordChar(ch[j]) && !isWordChar(c))) {
+			if (mode == "dksh" && isWordChar(c) && !isWordChar(ch[j])) { break }
+			j += 1
+		}
+		var word = part(ch, i, j)
+		if (mode == "sh") {
+			if (cmd && has(word, "=")) { out = out + sgr("36", word) ; i = j ; continue }   # NAME=value before a command
+			if (cmd) { out = out + sgr("1;33", word) }
+			else if (text.startsWith(word, "-") && len(word) > 1) { out = out + sgr("94", word) }
+			else { out = out + word }
+			cmd = false
+		} else if (list.contains(DKSH_WORDS, word)) { out = out + sgr("35", word) }
+		else if (isDigit(c)) { out = out + sgr("33", word) }
+		else { out = out + word }
+		i = j
+	}
+	return out
+}
+
+fn toml(s) {
+	var t = text.trim(s)
+	if (text.startsWith(t, "#")) { return sgr("2", s) }
+	if (text.startsWith(t, "[")) { return sgr("1;33", s) }
+	var eq = text.indexOf(s, "=")
+	if (eq == null || eq < 0) { return s }
+	var key = text.slice(s, 0, eq)
+	var val = text.slice(s, eq + 1, len(s))
+	var v = text.trim(val)
+	var color = "0"
+	if (text.startsWith(v, "\"") || text.startsWith(v, "'")) { color = "32" }
+	else if (v == "true" || v == "false") { color = "35" }
+	else if (v != "" && isDigit(text.slice(v, 0, 1))) { color = "33" }
+	return sgr("36", key) + "=" + (color == "0" ? val : sgr(color, val))
+}
+
+pub fn line(lang, s) {
+	if (lang == "console") {
+		if (text.startsWith(s, "$ ")) { return sgr("1;32", "$") + " " + code(text.slice(s, 2, len(s)), "sh") }
+		return s
+	}
+	if (lang == "sh" || lang == "bash") { return code(s, "sh") }
+	if (lang == "dksh") { return code(s, "dksh") }
+	if (lang == "toml") { return toml(s) }
+	return s
+}
