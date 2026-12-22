@@ -10,6 +10,7 @@ Verified DKSH tests live here. See docs/TESTING.md.
 | library.test.dksh | discovery, learning-path index, ordering, next lesson, hints | `dksh --test tests/library.test.dksh` |
 | engine.test.dksh | lesson state machine, validator and backend contract using the fake backend only (permissions-001 end to end) | `dksh --test tests/engine.test.dksh` |
 | tui.test.dksh | menu flows with a scripted UI and the fake backend | `dksh --test tests/tui.test.dksh` |
+| markdown.test.dksh | the lesson reader: marks removed, paragraphs joined, code kept, no terminal codes can come from lesson text | `dksh --test tests/markdown.test.dksh` |
 | bwrap.test.dksh | bubblewrap probe refusals with a fake host, flag checks, and one real probe of this machine (skipped without bwrap) | `dksh --test tests/bwrap.test.dksh` |
 | bwrap-labs.test.dksh | lab folders with canary files outside the labs root: hostile fixtures, symlinked root and lab folders, forged ids, hostile leftovers on close, pid-reuse and crashed-owner recovery, one real bubblewrap round trip (skipped without bwrap). `bwrap-worker.dksh` is its helper | `dksh --test tests/bwrap-labs.test.dksh` |
 | bwrap-inspect.test.dksh | `inspect` and `reset` with real bubblewrap: links, FIFOs, huge/binary/unreadable files, impersonation, forged requests, injected failures; the sandbox arguments | `dksh --test tests/bwrap-inspect.test.dksh` |

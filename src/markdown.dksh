@@ -1,0 +1,100 @@
+# Showing a lesson's Markdown as readable terminal text. Call it on text that
+# display.block() has already made safe: this module only ADDS its own colour
+# codes, it never lets lesson text carry one in (an ESC in the lesson was already
+# turned into the four characters \x1b). With color false the output has no
+# codes at all (NO_COLOR, or a screen that cannot show them).
+#
+# The dksh ui.view pager shows an ESC as a replacement character, so the real
+# screen uses color false; the colour path is for a future styled viewer.
+#
+# Handled: # headings, **bold**, `code`, code fences, "- " and "* " lists,
+# "> " quotes, [text](url) links. Anything else is shown as written, which is
+# what a plain-text reader would expect (tables keep their pipes).
+
+const ESC = "\x1b["
+const RESET = "\x1b[0m"
+
+fn sgr(color, codes, s) {
+	if (!color || s == "") { return s }
+	return "${ESC}${codes}m${s}${RESET}"
+}
+
+# Inline marks on one line outside code fences. Backticks are split first, so
+# `**` inside code stays as written; an unmatched mark is left alone.
+fn inline(line, color) {
+	var link = regex('\[([^\]]*)\]\(([^)]*)\)')
+	var parts = text.split(line, "`")
+	if (len(parts) % 2 == 0) { return line }
+	# Bold may run across a code span, so count the ** marks outside code first;
+	# an odd number means one is not a mark, and all are left as written.
+	var marks = 0
+	var i = 0
+	for (p in parts) {
+		if (i % 2 == 0) { marks += len(text.split(p, "**")) - 1 }
+		i += 1
+	}
+	var out = ""
+	var bold = false
+	i = 0
+	for (p in parts) {
+		if (i % 2 == 1) { out = out + sgr(color, "36", p) } else {
+			var q = link.replace(p, "$1 ($2)")
+			if (marks % 2 == 1) { out = out + q } else {
+				var j = 0
+				for (b in text.split(q, "**")) {
+					if (j > 0) { bold = !bold }
+					out = out + (bold ? sgr(color, "1", b) : b)
+					j += 1
+				}
+			}
+		}
+		i += 1
+	}
+	return out
+}
+
+# Lesson files are wrapped at about 100 columns; the pager wraps again at the
+# window width, which leaves ragged lines. So the lines of one paragraph (or of
+# one list item) are joined into a single line and the pager wraps it once.
+pub fn render(src, color) {
+	var out = []
+	var inFence = false
+	var open = false      # the last output line may take a continuation line
+	var prefix = ""       # what that line starts with (indent, bullet)
+	var raw = ""          # its text so far, before inline marks (a code span can
+	                      # run across the wrapped lines of a paragraph)
+	var fenceRe = regex('^\s*```')
+	var head = regex('^(#{1,6})\s+(.*)$')
+	var bullet = regex('^(\s*)[-*]\s+(.*)$')
+	var numbered = regex('^(\s*[0-9]+[.)]\s+)(.*)$')
+	for (line in text.split(src, "\n")) {
+		if (fenceRe.match(line) != null) { inFence = !inFence ; open = false ; continue }
+		if (inFence) { list.push(out, "    " + sgr(color, "36", line)) ; continue }
+		if (text.trim(line) == "") { if (len(out) > 0 && out[len(out) - 1] != "") { list.push(out, "") } ; open = false ; continue }
+		var h = head.match(line)
+		if (h != null) {
+			var level = len(h[1])
+			var style = level == 1 ? "1;4" : (level == 2 ? "1;33" : "1")
+			if (len(out) > 0 && out[len(out) - 1] != "") { list.push(out, "") }
+			var title = inline(h[2], false)
+			if (color) { list.push(out, sgr(color, style, title)) } else {
+				# Without colour a heading stands out by an underline rule instead.
+				if (level == 1) { title = text.upper(title) }
+				list.push(out, title)
+				if (level <= 2) { list.push(out, text.repeat(level == 1 ? "=" : "-", len(title))) }
+			}
+			open = false
+			continue
+		}
+		var b = bullet.match(line)
+		if (b != null) { prefix = b[1] + "  * " ; raw = b[2] ; list.push(out, prefix + inline(raw, color)) ; open = true ; continue }
+		if (text.startsWith(line, "> ")) { list.push(out, "  | " + inline(text.slice(line, 2, len(line)), color)) ; open = false ; continue }
+		var nm = numbered.match(line)
+		if (nm != null) { prefix = nm[1] ; raw = nm[2] ; list.push(out, prefix + inline(raw, color)) ; open = true ; continue }
+		var plain = text.startsWith(line, "|")
+		if (open && !plain) { raw = raw + " " + text.trim(line) ; out[len(out) - 1] = prefix + inline(raw, color) }
+		else if (plain || text.startsWith(line, " ")) { list.push(out, inline(line, color)) ; open = false }
+		else { prefix = "" ; raw = text.trim(line) ; list.push(out, inline(raw, color)) ; open = true }
+	}
+	return text.join(out, "\n")
+}

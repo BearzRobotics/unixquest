@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Lessons and solutions are no longer shown as raw Markdown. The reader removes `#`, `**`
+  and backtick marks, underlines headings, turns list marks into `*`, indents code
+  blocks and joins hard-wrapped lines so the pager wraps them once. Colour is not used:
+  dksh's `ui.view` pager cannot show colour codes. Lesson text still cannot inject
+  terminal codes (tests/markdown.test.dksh).
+
 ## 0.1.0 - 2026-12-22
 
 First tagged release. Early software: it runs from the source tree (no installer),

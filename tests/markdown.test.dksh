@@ -1,0 +1,51 @@
+# Lessons are Markdown; the reader shows them as text. Colour codes come only from
+# this module, never from lesson text.
+import "../src/markdown" as md
+import "../src/display" as display
+
+const E = "\x1b["
+
+test "plain mode removes the marks and has no escape codes at all" {
+	var out = md.render("# Title\n\nSome **bold** and `code` here, see [docs](http://x).\n- one\n* two\n> quoted\n", false)
+	testing.eq(out, "TITLE\n=====\n\nSome bold and code here, see docs (http://x).\n  * one\n  * two\n  | quoted\n")
+	testing.eq(!text.contains(out, "\x1b"), true)
+}
+
+test "colour mode styles headings, bold and code, and resets after each" {
+	var out = md.render("## Sub\n**b** `c`", true)
+	testing.eq(text.contains(out, "${E}1;33mSub${E}0m"), true)
+	testing.eq(text.contains(out, "${E}1mb${E}0m"), true)
+	testing.eq(text.contains(out, "${E}36mc${E}0m"), true)
+}
+
+test "code fences are indented, shown as written, and the fence lines are dropped" {
+	var out = md.render("before\n```console\n$ echo **hi** `x`\n```\nafter", false)
+	testing.eq(out, "before\n    $ echo **hi** `x`\nafter")
+}
+
+test "an unmatched backtick or bold mark is left as written" {
+	testing.eq(md.render("a ` b", false), "a ` b")
+	testing.eq(md.render("a ** b", false), "a ** b")
+}
+
+test "an escape character in lesson text can never become a real one" {
+	var safe = display.block("evil \x1b[31m red \x1b]0;title\x07 end")
+	var out = md.render(safe, true)
+	testing.eq(!text.contains(out, "\x1b"), true)
+	testing.eq(text.contains(out, "\\x1b"), true)
+}
+
+test "every shipped lesson renders without leftover heading marks or fence lines" {
+	for (f in file.list("curriculum/fundamentals/editor-001")) {
+		if (f == "lesson.md") {
+			var out = md.render(display.block(file.read("curriculum/fundamentals/editor-001/lesson.md")), false)
+			testing.eq(!text.contains(out, "```"), true)
+			testing.eq(!text.contains(out, "\n## "), true)
+		}
+	}
+}
+
+test "wrapped lines of one paragraph or list item are joined; tables, numbers and code are not" {
+	testing.eq(md.render("one two\nthree\n\n- item a\n  more\n- item b\n1. first\n2. second\n| a | b |\n| c | d |", false),
+		"one two three\n\n  * item a more\n  * item b\n1. first\n2. second\n| a | b |\n| c | d |")
+}

@@ -15,7 +15,7 @@ run() {
   fi
   rm -f /tmp/unixquest-test.$$
 }
-for t in content library progress achievements engine validator-v2 validator-v3 validator-v4 tui cli doctor bwrap bwrap-labs bwrap-inspect bwrap-engine bwrap-engine-v2 bwrap-judge bwrap-shell bwrap-shell-pty; do
+for t in content library progress achievements markdown engine validator-v2 validator-v3 validator-v4 tui cli doctor bwrap bwrap-labs bwrap-inspect bwrap-engine bwrap-engine-v2 bwrap-judge bwrap-shell bwrap-shell-pty; do
   run dksh --test "tests/$t.test.dksh"
 done
 run dksh tests/verify-solutions.dksh
