@@ -29,6 +29,16 @@ fn put(body, name) { return "echo '" + body + "' > " + name }
 # Solutions mirror each lesson's solution.md. Alternates prove the check
 # accepts different valid methods.
 const SOLUTIONS = {
+	"dksh-010": [
+		"sed -i 's/int(args\\[0\\]$/int(args[0])/; s/1\\.\\.n)/1..n + 1)/; s/totl/total/' report.dksh",
+		"cat > report.dksh <<< '" + 'var n = int(args[0])
+var total = 0
+for (i in 0..n) { total += i + 1 }
+var squares = []
+for (i in 1..n + 1) { list.push(squares, i * i) }
+print("sum: ${total}\n")
+print("squares: ${text.join(squares, " ")}\n")' + "'",
+	],
 	"dksh-008": [
 		put('if (len(args) != 1) { printErr("usage: sumfile FILE\n"); exit(2) }; var target = args[0]; var sum = 0; var skipped = 0; var code = 0; var n = 0; try { for (line in file.lines(target)) { n += 1; var row = text.trim(line); if (row == "") { continue }; try { sum += int(row) } catch (e) { print("line ${n}: not a number\n"); skipped += 1 } }; print("sum: ${sum}\n"); print("skipped: ${skipped}\n") } catch (e: FileError) { print("${target}: cannot read\n"); code = 1 } finally { print("end of report\n") }; exit(code)', "sumfile.dksh"),
 		put('if (len(args) != 1) { printErr("usage\n"); exit(2) }; var total = 0; var bad = 0; var rc = 0; try { var i = 0; for (l in file.lines(args[0])) { i += 1; var t = text.trim(l); if (t != "") { try { total += int(t) } catch (err) { print("line ${i}: not a number\n"); bad += 1 } } }; print("sum: ${total}\nskipped: ${bad}\n") } catch (err: FileError) { print("${args[0]}: cannot read\n"); rc = 1 } finally { print("end of report\n") }; exit(rc)', "sumfile.dksh"),
@@ -137,6 +147,16 @@ print("${opts.prefix}${line}\n")' + "'",
 
 # Wrong attempts that must NOT pass every objective.
 const WRONG = {
+	"dksh-010": [
+		"true",
+		"sed -i 's/int(args\\[0\\]$/int(args[0])/' report.dksh",
+		"sed -i 's/int(args\\[0\\]$/int(args[0])/; s/totl/total/' report.dksh",
+		"sed -i 's/int(args\\[0\\]$/int(args[0])/; s/1\\.\\.n)/1..n + 1)/' report.dksh",
+		"sed -i 's/totl/total/; s/1\\.\\.n)/1..n + 1)/' report.dksh",
+		"sed -i 's/int(args\\[0\\]$/int(args[0])/; s/1\\.\\.n)/1..n + 1)/2; s/totl/total/' report.dksh",
+		"sed -i 's/int(args\\[0\\]$/int(args[0])/; s/totl/total/; s/1\\.\\.n)/1..n + 2)/' report.dksh",
+		"echo 'print(\"sum: 6\\nsquares: 1 4 9\\n\")' > report.dksh",
+	],
 	"dksh-008": [
 		"true",
 		put('if (len(args) != 1) { printErr("usage: sumfile FILE\n"); exit(2) }; var target = args[0]; var sum = 0; var skipped = 0; var code = 0; var n = 0; { for (line in file.lines(target)) { n += 1; var row = text.trim(line); if (row == "") { continue }; try { sum += int(row) } catch (e) { print("line ${n}: not a number\n"); skipped += 1 } }; print("sum: ${sum}\n"); print("skipped: ${skipped}\n") }; print("end of report\n")', "sumfile.dksh"),

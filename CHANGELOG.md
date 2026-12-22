@@ -26,6 +26,7 @@
 - dksh-006 "Functions: naming a piece of work" (`fn`, parameters, `return`, defaults, scope).
 - dksh-007 "Reading input and files" (standard input, `file.lines`, `input()`, trimming and splitting, writing files).
 - dksh-008 "When things go wrong: try, catch, finally" (`try`/`catch`/`finally`, error classes, `error()`).
+- dksh-010 "Finding and fixing bugs" (`dksh -n`, `--explain`, `-x`, `printErr`, a broken script to repair).
 
 - Proposal (not implemented, not approved): docs/SCRIPT-VALIDATION-PROPOSAL.md,
   a data-only way to check learners' scripts by running them in a separate judge

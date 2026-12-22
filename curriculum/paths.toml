@@ -31,4 +31,4 @@ lessons = ["textools-001", "viewing-001", "grep-001"]
 [[paths]]
 id = "scripting-dksh"
 title = "Scripting with DKSH"
-lessons = ["dksh-001", "dksh-002", "dksh-003", "dksh-004", "dksh-005", "dksh-006", "dksh-007", "dksh-008"]
+lessons = ["dksh-001", "dksh-002", "dksh-003", "dksh-004", "dksh-005", "dksh-006", "dksh-007", "dksh-008", "dksh-010"]

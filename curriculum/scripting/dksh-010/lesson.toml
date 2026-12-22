@@ -1,0 +1,38 @@
+schema_version = 3
+
+[lesson]
+id = "dksh-010"
+title = "Finding and fixing bugs"
+category = "scripting"
+revision = 1
+difficulty = 3
+xp = 200
+estimated_minutes = 40
+shells = ["dksh"]
+prerequisites = ["dksh-008"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+
+[[fixtures]]
+source = "report.dksh"
+path = "report.dksh"
+mode = "0644"
+
+[[objectives]]
+id = "syntax-ok"
+description = "report.dksh has no syntax errors and no undefined names (dksh -n prints nothing)."
+check = { type = "script_syntax", path = "report.dksh", shell = "dksh" }
+
+[[objectives]]
+id = "works"
+description = "dksh report.dksh N prints sum: S, where S is 1 + 2 + ... + N, and then squares: with the first N squares separated by single spaces."
+check = { type = "script_run", path = "report.dksh", shell = "dksh", cases = [
+  { args = ["3"], stdout = "sum: 6\nsquares: 1 4 9\n", status = 0 },
+  { args = ["1"], stdout = "sum: 1\nsquares: 1\n", status = 0 },
+  { args = ["5"], stdout = "sum: 15\nsquares: 1 4 9 16 25\n", status = 0 },
+  { args = ["10"], stdout = "sum: 55\nsquares: 1 4 9 16 25 36 49 64 81 100\n", status = 0 },
+] }

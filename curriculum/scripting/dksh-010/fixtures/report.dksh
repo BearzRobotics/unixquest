@@ -1,0 +1,10 @@
+# report.dksh N
+# Prints the sum of the numbers 1 to N, and the first N squares.
+# This script is broken on purpose. Find and fix the three kinds of problem.
+var n = int(args[0]
+var total = 0
+for (i in 1..n) { total += i }
+var squares = []
+for (i in 1..n) { list.push(squares, i * i) }
+print("sum: ${totl}\n")
+print("squares: ${text.join(squares, " ")}\n")
