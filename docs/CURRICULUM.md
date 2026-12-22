@@ -81,7 +81,7 @@ and no mandatory animations or timers. Offer a way to export plain text for
 screen readers and offline review. Future audio may be optional; core lessons
 must work without audio or internet.
 
-## Notes for the Bash scripting track (not written yet)
+## Notes for the Bash scripting track (written: bash-001 to bash-009)
 
 Error handling must teach Bash's strictness options, because Bash keeps going after
 a failing command by default while DKSH stops. Verified with Bash on this machine:
