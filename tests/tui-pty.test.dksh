@@ -21,3 +21,13 @@ test "the lesson screen shows the hint on the right-hand page, and the menu stay
 	testing.eq(text.contains(out, "Hint 1 of 5."), true)
 	testing.eq(text.contains(out, "Press Enter for the next hint"), true)
 }
+
+test "Tab gives the page the keys: it can be scrolled to its end, and Esc gives the keys back" {
+	if (sys.which("script") == null || sys.which("timeout") == null) { print("skipped: script or timeout is not installed\n") ; return }
+	# Continue (lesson screen), Tab to the page, G jumps to the end, Esc (back to the menu),
+	# Esc (out of the lesson), Esc (out of the program).
+	var out = drive([[1.5, "\\r"], [1.5, "\\t"], [0.5, "G"], [1, "\\033"], [1, "\\033"], [1, "\\033"], [1, ""]])
+	testing.eq(text.contains(out, "Page *"), true)
+	testing.eq(text.contains(out, "How to know it worked"), true)
+	testing.eq(text.contains(out, "Menu *"), true)
+}

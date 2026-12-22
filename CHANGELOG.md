@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Two-pane screens (main menu and lesson screen) have a focus: Tab or Right gives the keys to the page
+  (Up/Down then scroll it), Tab or Left or Esc gives them back to the menu. The side with the keys is
+  marked with `*` in its frame title, and the bottom line says what the keys do. PageUp/PageDown, space,
+  Home and End scroll the page from either side; a click chooses the side.
 - The main menu is also a left-hand menu with a page on the right: the next lesson, each learning
   path with how many lessons are done, missions, practice, progress (XP, rank, achievements) and
   notes for the parts not built yet. Same fallbacks as the lesson screen.
