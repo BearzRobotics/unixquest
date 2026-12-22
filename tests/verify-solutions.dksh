@@ -148,6 +148,9 @@ const SOLUTIONS = {
 		"tail -n +2 sales.csv | cut -d, -f2 | sort -u > items.txt; tail -n +2 sales.csv | cut -d, -f1 | sort -u | tr a-z A-Z > regions.txt; tail -n +2 sales.csv | sort -t, -k3 -n -r | head -n 3 > top3.txt; grep apples sales.csv | cut -d, -f1,3 > apples.txt; tail -n +2 sales.csv | wc -l > count.txt",
 		"tail -n +2 sales.csv | cut -d, -f2 | sort | uniq > items.txt; tail -n +2 sales.csv | cut -d, -f1 | sort | uniq | tr '[:lower:]' '[:upper:]' > regions.txt; sort -t, -k3,3nr sales.csv | head -n 3 > top3.txt; cut -d, -f1,3 sales.csv | grep -n . > /dev/null; grep apples sales.csv | cut -d, -f1,3 > apples.txt; grep -vc '^region' sales.csv > count.txt",
 	],
+	"dksh-012": [
+		put('if (len(args) != 2) { printErr("usage: tally WORD FILE\n"); exit(2) }; var word = args[0]; var target = args[1]; var r = capture(grep -c -F -- $word $target); if (r.status > 1) { print("cannot read ${target}\n"); exit(3) }; print(r.out + "\n")', "tally.dksh"),
+	],
 	"dksh-011": [
 		put('var items = ["Say hello", "Count to three", "Quit"]; while (true) { var choice = ui.menu(items, {title: "Main menu"}); if (choice == null) { break }; if (choice == 0) { print("Hello!\n") } else if (choice == 1) { for (i in 1..4) { print("${i}\n") } } else { if (ui.confirm("Really quit?")) { break } } }; print("Goodbye\n")', "launcher.dksh"),
 		put('var running = true; while (running) { var c = ui.menu(["Say hello", "Count to three", "Quit"], {title: "Main menu"}); if (c == 0) { print("Hello!\n") } else if (c == 1) { print("1\n2\n3\n") } else if (c == 2) { running = !ui.confirm("Really quit?") } else { running = false } }; print("Goodbye\n")', "launcher.dksh"),
@@ -549,6 +552,13 @@ if [ ! -f", 'if [ ! -f'),
 		"tail -n +2 sales.csv | cut -d, -f2 | sort -u > items.txt; tail -n +2 sales.csv | cut -d, -f1 | sort -u | tr a-z A-Z > regions.txt; tail -n +2 sales.csv | sort -t, -k3 -n -r | head -n 3 > top3.txt; grep apples sales.csv | cut -d, -f1 > apples.txt; tail -n +2 sales.csv | wc -l > count.txt",
 		"tail -n +2 sales.csv | cut -d, -f2 | sort -u > items.txt; tail -n +2 sales.csv | cut -d, -f1 | sort -u | tr a-z A-Z > regions.txt; tail -n +2 sales.csv | sort -t, -k3 -n -r | head -n 3 > top3.txt; grep apples sales.csv | cut -d, -f1,3 > apples.txt; wc -l < sales.csv > count.txt",
 		"tail -n +2 sales.csv | cut -d, -f2 | sort -u > items.txt; tail -n +2 sales.csv | cut -d, -f1 | sort -u | tr a-z A-Z > regions.txt; tail -n +2 sales.csv | sort -k3 -n -r | head -n 3 > top3.txt; grep apples sales.csv | cut -d, -f1,3 > apples.txt; tail -n +2 sales.csv | wc -l > count.txt",
+	],
+	"dksh-012": [
+		"true",
+		put('if (len(args) != 2) { printErr("usage: tally WORD FILE\n"); exit(2) }; var word = args[0]; var target = args[1]; var r = capture(grep -c -F $word $target); if (r.status > 1) { print("cannot read ${target}\n"); exit(3) }; print(r.out + "\n")', "tally.dksh"),
+		put('if (len(args) != 2) { printErr("usage: tally WORD FILE\n"); exit(2) }; var word = args[0]; var target = args[1]; var r = capture(grep -c -F -- $word $target); if (r.status > 2) { print("cannot read ${target}\n"); exit(3) }; print(r.out + "\n")', "tally.dksh"),
+		put('if (len(args) != 2) { printErr("usage: tally WORD FILE\n"); exit(2) }; var word = args[0]; var target = args[1]; var r = capture(grep -c -F -- $word $target); if (r.status > 1) { print("cannot read ${target}\n"); exit(3) }; print("0\n")', "tally.dksh"),
+		put('if (len(args) != 2) { printErr("usage: tally WORD FILE\n"); exit(2) }; var word = args[0]; var target = args[1]; var r = capture(grep -c -F -- $word $target); if (r.status > 1) { print("cannot read ${target}\n"); exit(1) }; print(r.out + "\n")', "tally.dksh"),
 	],
 	"dksh-011": [
 		"true",

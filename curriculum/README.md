@@ -76,6 +76,7 @@ lessons come first. Bash scripting lessons are planned and not written yet.
 | dksh-009 | Testing your code with dksh --test | dksh-006, dksh-008 | dksh | draft; schema 4 (mutation check: your tests must catch hidden broken versions) |
 | dksh-010 | Finding and fixing bugs | dksh-008 | dksh | draft; schema 3 |
 | dksh-011 | A menu for your script: the ui library | dksh-010 | dksh | draft; schema 3 |
+| dksh-012 | When a command fails on purpose | dksh-003, textools-004 | dksh | draft; `capture()`, `|| true` and `try` (verified on dksh alpha.6) |
 | bash-001 | Your first Bash script | redirection-001 | bash | draft; schema 3, adds a `file_mode` check on the script |
 | bash-002 | Script arguments and options | bash-001 | bash | draft; schema 3 (`getopts`; short options only) |
 | bash-003 | Exit status: telling the shell how it went | bash-002 | bash | draft; schema 3 |

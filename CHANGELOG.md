@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- New lesson dksh-012 "When a command fails on purpose": why `grep -c` with a zero count stops a
+  DKSH script, and how `|| true`, `capture()` and `try`/`catch` differ. dksh-003 points to it.
+
 - C and Make track (draft, 8 lessons, new paths "C and Make" and "C: building data types"): first
   program, types and loops, headers and separate files, static and dynamic linking, map files,
   gdb and lldb, Make, and a stack in an array with ASCII diagrams. All target musl and clang
