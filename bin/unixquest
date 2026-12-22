@@ -2,7 +2,11 @@
 # unixquest launcher. All logic lives in src/cli.dksh.
 # Minimum dksh: 0.16.0-alpha.6 (decided 2026-12-21). On an older dksh this line
 # fails with an unknown-function error for sys.requires; see docs/DKSH-COMPATIBILITY.md.
-sys.requires("0.16.0-alpha.6")
+try { sys.requires("0.16.0-alpha.6") } catch (e) {
+	# Older dksh has no sys.requires at all; newer ones end the script themselves.
+	printErr("unixquest needs dksh 0.16.0-alpha.6 or newer; this dksh is older. Install a newer dksh and try again.\n")
+	exit(3)
+}
 import "../src/cli" as app
 
 const r = app.run(args)

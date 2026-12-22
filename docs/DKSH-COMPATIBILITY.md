@@ -13,8 +13,9 @@ the alpha.6-only functions yet. The text below was measured on alpha.5 unless it
 says otherwise.
 
 Decision 2026-12-21: the minimum supported dksh is `0.16.0-alpha.6`. `bin/unixquest`
-calls `sys.requires("0.16.0-alpha.6")`; on alpha.5 that call fails with an
-unknown-function error, which is the documented behaviour upstream. The library
+calls `sys.requires("0.16.0-alpha.6")`; on alpha.5 the launcher catches the missing
+`sys.requires`, prints "unixquest needs dksh 0.16.0-alpha.6 or newer" and exits with status 3
+(checked on the FenrirOS machine, which has alpha.5; the product itself needs alpha.6 there). The library
 modules under `src/` still avoid alpha.6-only functions, so the test suites keep
 running on alpha.5 (the FenrirOS machine).
 

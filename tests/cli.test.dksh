@@ -218,7 +218,17 @@ test "safe() handles controls, DEL, C1 and non-UTF-8" {
 	testing.eq(app.safe("plain ファイル"), "plain ファイル")
 }
 
+# bin/unixquest needs dksh 0.16.0-alpha.6 (docs/DKSH-COMPATIBILITY.md). On an older dksh the
+# launcher refuses with status 3; these two tests check that instead of the full run.
+fn launcherSupported() { return capture(${sys.exe()} -c 'sys.requires("0.16.0-alpha.6")').status == 0 }
+
+fn olderDkshRefuses() {
+	var r = capture(${sys.exe()} ${BIN} --version)
+	assert(r.status == 3 && text.contains(r.err, "needs dksh 0.16.0-alpha.6"), "${r.status} ${r.err}")
+}
+
 test "the launcher runs end to end with the right statuses" {
+	if (!launcherSupported()) { olderDkshRefuses() ; return }
 	var ok = capture(${sys.exe()} ${BIN} --version)
 	testing.eq(ok.status, 0)
 	testing.eq(ok.out, "unixquest ${version.VERSION}")
@@ -334,6 +344,7 @@ lessons = ["terminal-001", "ghost-001"]
 }
 
 test "the real launcher drives the line-mode menu from piped input" {
+	if (!launcherSupported()) { olderDkshRefuses() ; return }
 	var dir = path.join(file.tempDir(), "uq")
 	testing.env({XDG_DATA_HOME: path.dir(dir)}, fn() {
 		var r = capture(sh -c 'printf "5\n3\n8\n" | "$1" "$2"' sh ${sys.exe()} ${BIN})
