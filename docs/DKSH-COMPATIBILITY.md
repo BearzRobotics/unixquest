@@ -12,6 +12,15 @@ working on both until the minimum is raised on purpose; nothing in unixquest use
 the alpha.6-only functions yet. The text below was measured on alpha.5 unless it
 says otherwise.
 
+Update 2026-12-21 (later): the full suite (`tests/run-tests.sh`) also passes on the FenrirOS
+test machine (Linux with SELinux, musl, Bash 5.3.0, bubblewrap 0.13.1) with the
+installed alpha.5, and again with the published alpha.6 musl release binary run
+from a scratch folder (nothing was installed there): 1029 transcript checks, 0
+failures, the real-terminal suite 18 passed. The Bash and DKSH scripting lessons,
+the judge sandbox and the Escape change were all part of those runs. Lessons added
+afterwards (find-002, pipelines-001, textools-002/003, bash-001 to bash-009) were
+checked on alpha.5 there by the solution and transcript checkers.
+
 Tested runtime: `dksh 0.16.0-alpha.5` (`/usr/bin/dksh`), Linux 7.0.0-48-generic,
 bubblewrap 0.11.1. The local upstream source at `/stuff/git/dksh` is commit
 `29e79be` (`build.zig.zon` version 0.16.0-alpha.5), the same version.
