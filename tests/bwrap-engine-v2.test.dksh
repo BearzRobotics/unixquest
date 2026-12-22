@@ -207,3 +207,46 @@ test "dksh-001: a script that tries to hurt the host or the lab changes nothing 
 		w.s.close()
 	})
 }
+
+test "bash-001: the script alone is not enough, the permissions matter too; the solution completes once" {
+	runIf(fn() {
+		var w = world("bash-001")
+		var script = "printf '#!/usr/bin/env bash\\necho \"Hello, \${1:-world}!\"\\n' > greet.sh"
+		assert(learn(w, script).status == 0)
+		var r = w.s.check()
+		assert(r.ok && !r.extra.passed, json.stringify(statuses(r)))
+		assert(statuses(r) == ["pass", "fail", "pass"], json.stringify(statuses(r)))
+		assert(learn(w, "chmod 755 greet.sh").status == 0)
+		var done = w.s.check()
+		assert(done.ok && done.extra.passed, json.stringify(statuses(done)))
+		assert(progress.xpTotal(progress.load(w.dir).data) == 125)
+		w.s.close()
+	})
+}
+
+test "bash-009: the broken script fails at first, and fixing it in the lab makes it pass" {
+	runIf(fn() {
+		var w = world("bash-009")
+		var r = w.s.check()
+		assert(r.ok && !r.extra.passed && statuses(r) == ["fail", "fail"], json.stringify(statuses(r)))
+		var fix = "sed -i 's/total + i))\$/total + i)); done/; s/\\\$totl/\$total/; s/i < n/i <= n/g' report.sh"
+		var c = learn(w, fix)
+		assert(c.status == 0, "${c.out} ${c.err}")
+		var done = w.s.check()
+		assert(done.ok && done.extra.passed, json.stringify(statuses(done)))
+		w.s.close()
+	})
+}
+
+test "dksh-010: the broken script fails at first, and fixing it in the lab makes it pass" {
+	runIf(fn() {
+		var w = world("dksh-010")
+		var r = w.s.check()
+		assert(r.ok && !r.extra.passed && statuses(r) == ["fail", "fail"], json.stringify(statuses(r)))
+		var c = learn(w, "sed -i 's/int(args\\[0\\]\$/int(args[0])/; s/1\\.\\.n)/1..n + 1)/; s/totl/total/' report.dksh")
+		assert(c.status == 0, "${c.out} ${c.err}")
+		var done = w.s.check()
+		assert(done.ok && done.extra.passed, json.stringify(statuses(done)))
+		w.s.close()
+	})
+}

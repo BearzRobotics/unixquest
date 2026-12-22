@@ -147,3 +147,31 @@ Implementation status (2026-12-21): the backend `judge` operation, schema 3
 (`script_syntax`, `script_run`), the validator and their tests exist; the `files`
 list of a case is not implemented; the first lesson, dksh-001, exists. Work order was: backend `judge` operation and limits, the two checks, hostile-script
 tests, then the first scripting lessons (DKSH track first).
+
+## Open question: a lesson on testing (dksh-009, not built)
+
+Status: **proposed; needs a decision before anything is built.** The id `dksh-009` is
+kept free for it.
+
+The planned lesson would teach `dksh --test`: a file of `test "name" { ... }` blocks
+that checks a script's functions. The difficulty is validation. The judge runs a
+learner's script with `dksh FILE`, so it cannot run a learner's test file, and a test
+file that always passes proves nothing. Options:
+
+1. **Mutation check (recommended).** Add a judge mode `test` that runs `dksh --test FILE`
+   in the same throwaway sandbox. A new check type (schema 4) names a learner test file
+   and a list of versions of the code under test: the correct one must pass the learner's
+   tests and each deliberately broken one must fail them. That measures what a test is
+   for, finding bugs, and stays data-only. The broken versions must be supplied at
+   judging time from the lesson folder and never be visible in the lab, or the lesson
+   can be solved by reading them. That is a new capability of the backend `judge`
+   operation (extra read-only files), so it changes the contract in
+   docs/BACKEND-CONTRACT.md.
+2. **Output only.** The learner writes a script that runs its own checks and prints
+   `ok` or `FAIL` lines, judged by `script_run` as now. No new capability, but it
+   teaches a homemade runner and not `dksh --test`.
+3. **Leave it out.** Say in the debugging lesson that `dksh --test` exists and point to
+   DKSH's own help.
+
+Nothing is implemented for any of these. Until one is chosen, the DKSH track runs
+dksh-008 to dksh-010 with a gap at 009.
