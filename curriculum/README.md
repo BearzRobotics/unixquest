@@ -53,6 +53,7 @@ lessons come first. Bash scripting lessons are planned and not written yet.
 | --- | --- | --- | --- | --- |
 | dksh-001 | Your first DKSH script | redirection-001 | dksh | draft; schema 3 (`script_syntax`, `script_run`) |
 | dksh-002 | Script arguments and options | dksh-001 | dksh | draft; schema 3 |
+| dksh-003 | Exit status: telling the shell how it went | dksh-002 | dksh | draft; schema 3 |
 
 Planned next in this track: arguments and exit status, conditionals, loops,
 functions, reading input, errors and debugging; then the same topics for Bash.

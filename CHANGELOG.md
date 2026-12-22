@@ -20,6 +20,7 @@
   31 deliberate breakages of the new code were each caught by a test.
 - dksh-002 "Script arguments and options" (`cli.parse`: switches, options with values, leftover
   words, automatic exit status 2 for wrong use), verified by the solution and transcript checkers.
+- dksh-003 "Exit status" (`status()`, `exit(n)`, scripts that stop on failure, `if`/`||` on commands).
 
 - Proposal (not implemented, not approved): docs/SCRIPT-VALIDATION-PROPOSAL.md,
   a data-only way to check learners' scripts by running them in a separate judge

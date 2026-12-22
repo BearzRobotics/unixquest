@@ -1,0 +1,63 @@
+schema_version = 3
+
+[lesson]
+id = "dksh-003"
+title = "Exit status: telling the shell how it went"
+category = "scripting"
+revision = 1
+difficulty = 3
+xp = 175
+estimated_minutes = 35
+shells = ["dksh"]
+prerequisites = ["dksh-002"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+
+[[fixtures]]
+source = "notes.txt"
+path = "notes.txt"
+mode = "0644"
+
+[[objectives]]
+id = "syntax-ok"
+description = "hasword.dksh exists and has no syntax errors."
+check = { type = "script_syntax", path = "hasword.dksh", shell = "dksh" }
+
+[[objectives]]
+id = "found"
+description = "When the word is in the file, hasword.dksh prints found and exits with status 0. A word that starts with a dash, such as -v, is still just a word."
+check = { type = "script_run", path = "hasword.dksh", shell = "dksh", cases = [
+  { args = ["apple", "notes.txt"], stdout = "found\n", status = 0 },
+  { args = ["banana split", "notes.txt"], stdout = "found\n", status = 0 },
+  { args = ["tart", "notes.txt"], stdout = "found\n", status = 0 },
+  { args = ["-v", "notes.txt"], stdout = "found\n", status = 0 },
+] }
+
+[[objectives]]
+id = "not-found"
+description = "When the word is not in the file, it prints not found and exits with status 1. The search is exact: capital letters count, and a dot is just a dot."
+check = { type = "script_run", path = "hasword.dksh", shell = "dksh", cases = [
+  { args = ["kiwi", "notes.txt"], stdout = "not found\n", status = 1 },
+  { args = ["cherry", "notes.txt"], stdout = "not found\n", status = 1 },
+  { args = [".", "notes.txt"], stdout = "not found\n", status = 1 },
+] }
+
+[[objectives]]
+id = "cannot-search"
+description = "When the file cannot be read, it prints cannot search FILE and exits with status 3."
+check = { type = "script_run", path = "hasword.dksh", shell = "dksh", cases = [
+  { args = ["apple", "missing.txt"], stdout = "cannot search missing.txt\n", status = 3 },
+] }
+
+[[objectives]]
+id = "usage"
+description = "Without exactly two arguments it prints nothing on standard output and exits with status 2."
+check = { type = "script_run", path = "hasword.dksh", shell = "dksh", cases = [
+  { args = [], stdout = "", status = 2 },
+  { args = ["apple"], stdout = "", status = 2 },
+  { args = ["apple", "notes.txt", "extra"], stdout = "", status = 2 },
+] }
