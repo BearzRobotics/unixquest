@@ -14,11 +14,10 @@ fn drive(steps) {
 	return r.out
 }
 
-test "a hint stays on screen in a notice until it is dismissed, then the menu returns" {
+test "the lesson screen shows the hint on the right-hand page, and the menu stays" {
 	if (sys.which("script") == null || sys.which("timeout") == null) { print("skipped: script or timeout is not installed\n") ; return }
-	# Continue, then down to "Show a hint" and Enter; read it; Enter dismisses it;
-	# then Escape out of the lesson menu and out of the program.
-	var out = drive([[1.5, "\\r"], [1.5, "\\033[B"], [0.5, "\\r"], [1.5, "\\r"], [1, "\\033"], [1, "\\033"], [1, ""]])
-	testing.eq(text.contains(out, "Hint 1 of"), true)
-	testing.eq(text.contains(out, "Press Enter, q or Esc to go on"), true)
+	# Continue, down to "Show a hint", Enter; then Escape out of the lesson screen and the program.
+	var out = drive([[1.5, "\\r"], [1.5, "\\033[B"], [0.5, "\\r"], [1.5, "\\033"], [1, "\\033"], [1, ""]])
+	testing.eq(text.contains(out, "Hint 1 of 5."), true)
+	testing.eq(text.contains(out, "Press Enter for the next hint"), true)
 }

@@ -351,3 +351,21 @@ test "the Missions menu lists the missions path, and Learning paths does not rep
 	var lp = menuNamed(t.screen, "Learning paths")
 	for (it in lp.items) { assert(!text.contains(it, "Missions"), it) }
 }
+
+test "with a right-hand page, hints and the solution appear on the page, not as messages" {
+	var screen = tui.ScriptedUi()
+	screen.pane = true
+	screen.answers = ["Continue", "Show a hint", "Show a hint", "Show the solution", null, "Quit"]
+	var a = tui.App(screen, CURRICULUM, backend.UnavailableBackend(), store())
+	a.run()
+	var first = screen.pages[0]      # before anything was revealed
+	assert(text.contains(first[0], "Your first command"))
+	assert(text.contains(first[1], "No hint shown yet"), first[1])
+	assert(text.contains(first[2], "Press Enter to show the solution") && !text.contains(first[2], "# Solution\n\n##"), first[2])
+	var last = screen.pages[len(screen.pages) - 1]   # after 2 hints and a reveal
+	assert(text.contains(last[1], "Hint 1 of 5.") && text.contains(last[1], "Hint 2 of 5."), last[1])
+	assert(!text.contains(last[1], "Hint 3 of 5."))
+	assert(!text.contains(last[2], "Press Enter to show the solution"), last[2])
+	assert(!saidAny(screen, "Hint "), "a hint was said as well as shown on the page")
+	testing.eq(len(screen.viewed), 0)    # revealing the solution on the page does not open the full-screen reader
+}

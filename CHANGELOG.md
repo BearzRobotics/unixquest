@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The lesson screen is a left-hand menu with a right-hand page: the lesson, the hints revealed so far
+  and the solution show on the page as you move through the menu. Enter on "Read the lesson" opens the
+  full-screen reader; Enter on "Show the solution" reveals it (no extra question), a second Enter opens it
+  full screen. On a small or plain terminal (under 70x12, NO_COLOR, TERM=dumb) it is the old plain menu.
 - Fixed: hints, check results ("PASS / NOT YET"), "Lesson completed!" and every other message were
   printed and then immediately painted over by the next menu, so they could not be seen on a
   real terminal. Messages now wait and appear on a notice screen (Enter, q or Esc to go on) before
