@@ -1,0 +1,37 @@
+# The Reference reads "Words you will meet" from the lessons; nothing is stored.
+import "../src/reference" as ref
+import "../src/library" as library
+
+test "terms are read from the section, with parentheses and continuation lines" {
+	var md = "# T\n\n## Words you will meet\n\n- **Exit status** (also called exit code): a number\n  from 0 to 255.\n- **Success**: status 0.\n\n## Next\n\n- **Not a term**: outside the section\n"
+	var t = ref.termsOf(md)
+	testing.eq(len(t), 2)
+	testing.eq(t[0].term, "Exit status")
+	testing.eq(t[0].text, "a number from 0 to 255.")
+	testing.eq(t[1].text, "status 0.")
+}
+
+test "the shipped lessons give a sorted reference, and a term taught twice has two places" {
+	var lib = library.load("${sys.scriptDir()}/../curriculum")
+	var all = ref.entries(lib)
+	testing.eq(len(all) > 100, true)
+	var prev = ""
+	for (e in all) { testing.eq(text.lower(e.term) >= prev, true) ; prev = text.lower(e.term) }
+	var found = ref.matching(all, "exit status")
+	testing.eq(len(found) > 0, true)
+	testing.eq(len(found[0].defs) > 1, true)
+}
+
+test "search matches the term or its meaning, in any case; empty shows all" {
+	var all = ref.entries(library.load("${sys.scriptDir()}/../curriculum"))
+	testing.eq(len(ref.matching(all, "")), len(all))
+	testing.eq(len(ref.matching(all, "   ")), len(all))
+	testing.eq(len(ref.matching(all, "PIPE")) > 0, true)
+	testing.eq(len(ref.matching(all, "zzzzqqqq")), 0)
+}
+
+test "a page never carries an escape character from lesson text" {
+	var e = {term: "x" + text.chr(27) + "[31m", defs: [{text: "evil " + text.chr(27) + "]0;t", id: "a-001", title: "T"}]}
+	testing.eq(text.contains(ref.page(e), text.chr(27)), false)
+	testing.eq(text.contains(ref.page(e), "\\x1b"), true)
+}

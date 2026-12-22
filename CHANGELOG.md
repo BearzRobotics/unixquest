@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Reference (implemented): a searchable list of every term the lessons define (from each lesson's
+  "Words you will meet"), with the lesson that teaches it; Enter opens that lesson.
+- Settings (implemented): default shell (ask, bash or dksh), two-pane screens on or off, colour on or
+  off, back up and restore your progress, and where your files are. Saved in
+  XDG_CONFIG_HOME/unixquest/settings.json (schema 1); a broken file is reported and moved aside, not
+  overwritten. Backups are copies of progress.json in the data folder's backups/ (progress is
+  saved by itself after every lesson; backups are for keeping a copy aside).
+- Every menu that lists things now has the left-menu/right-page layout (learning paths, lessons,
+  Practice, the practice lab, Progress, the shell question), with Tab, Left and Right to move the keys.
+
 - Two-pane screens (main menu and lesson screen) have a focus: Tab or Right gives the keys to the page
   (Up/Down then scroll it), Tab or Left or Esc gives them back to the menu. The side with the keys is
   marked with `*` in its frame title, and the bottom line says what the keys do. PageUp/PageDown, space,

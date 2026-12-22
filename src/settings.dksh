@@ -1,0 +1,90 @@
+# User settings: a small JSON file (never executed), schema 1, kept in
+# XDG_CONFIG_HOME/unixquest/settings.json (default ~/.config/unixquest).
+#
+#   default_shell  "ask" | "bash" | "dksh"   which shell a lab uses when a lesson
+#                  offers both ("ask" asks each time)
+#   panes          true | false              the left-menu/right-page screens
+#   color          true | false              colour in lessons and notices
+#
+# A missing file means the defaults. A file that cannot be read or is invalid is
+# reported, the defaults are used, and the file is not overwritten silently:
+# before the next save it is moved aside as settings.json.bad-STAMP.
+
+const SCHEMA = 1
+const FILE_NAME = "settings.json"
+const MAX_BYTES = 4096
+
+pub const SHELLS = ["ask", "bash", "dksh"]
+
+pub fn defaultDir() {
+	var base = env.XDG_CONFIG_HOME orelse ""
+	if (base == "" || !text.startsWith(base, "/")) {
+		var home = env.HOME orelse ""
+		if (home == "" || !text.startsWith(home, "/")) { return null }
+		base = path.join(home, ".config")
+	}
+	return path.join(base, "unixquest")
+}
+
+pub fn defaults() { return {schema_version: SCHEMA, default_shell: "ask", panes: true, color: true} }
+
+pub fn validate(d) {
+	if (type(d) != "map") { return ["settings: must be a JSON object"] }
+	var errs = []
+	for (k in list.keys(d)) {
+		if (!list.contains(["schema_version", "default_shell", "panes", "color"], k)) { list.push(errs, "settings: unknown field `${k}`") }
+	}
+	if ((d["schema_version"] orelse null) != SCHEMA) {
+		list.push(errs, "settings: schema_version must be ${SCHEMA}")
+	}
+	if (!list.contains(SHELLS, d["default_shell"] orelse null)) { list.push(errs, "settings: default_shell must be ask, bash or dksh") }
+	if (type(d["panes"] orelse null) != "bool") { list.push(errs, "settings: panes must be true or false") }
+	if (type(d["color"] orelse null) != "bool") { list.push(errs, "settings: color must be true or false") }
+	return errs
+}
+
+fn filePath(dir) { return path.join(dir, FILE_NAME) }
+
+# {ok, data, error}. A missing file is ok and gives the defaults; a bad file is
+# not ok, and `data` is still the defaults so the program can carry on.
+pub fn load(dir) {
+	if (dir == null) { return {ok: true, data: defaults(), error: null} }
+	var p = filePath(dir)
+	var ty = path.type(p)
+	if (ty == null) { return {ok: true, data: defaults(), error: null} }
+	if (ty != "file") { return {ok: false, data: defaults(), error: "${FILE_NAME} is not a regular file"} }
+	if (path.stat(p).size > MAX_BYTES) { return {ok: false, data: defaults(), error: "${FILE_NAME} is too large"} }
+	var d = null
+	try { d = json.load(p) } catch (e) { return {ok: false, data: defaults(), error: "${FILE_NAME}: ${e.message}"} }
+	var errs = validate(d)
+	if (len(errs) > 0) { return {ok: false, data: defaults(), error: errs[0]} }
+	return {ok: true, data: d, error: null}
+}
+
+# Write atomically (temporary file, then rename). A file that could not be read is
+# first moved aside, never overwritten.
+pub fn save(dir, data, now) {
+	if (dir == null) { return {ok: false, error: "cannot find a place for settings; set HOME or XDG_CONFIG_HOME"} }
+	var errs = validate(data)
+	if (len(errs) > 0) { return {ok: false, error: "refusing to save invalid settings: ${errs[0]}"} }
+	try {
+		file.mkdir(dir)
+		chmod 700 ${dir}
+		var p = filePath(dir)
+		if (path.type(p) != null && !load(dir).ok) {
+			file.move(p, "${p}.bad-${text.replace(text.replace(now, ":", ""), "-", "")}")
+		}
+		var tmp = path.join(dir, "${FILE_NAME}.tmp-${sys.pid()}")
+		file.write(tmp, json.stringify(data, 2) + "\n")
+		chmod 600 ${tmp}
+		file.move(tmp, p)
+	} catch (e) { return {ok: false, error: "cannot write settings: ${e.message}"} }
+	return {ok: true, error: null}
+}
+
+# The next value in a list of choices (wraps round).
+pub fn next(choices, current) {
+	var i = 0
+	for (c in choices) { if (c == current) { return choices[(i + 1) % len(choices)] } ; i += 1 }
+	return choices[0]
+}

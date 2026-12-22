@@ -78,8 +78,10 @@ fn filePath(dir) { return path.join(dir, FILE_NAME) }
 # Read progress. A missing file is not an error: {ok, data: empty, missing: true}.
 # An unreadable, oversize, malformed or invalid file is {ok: false, error}; the
 # caller must not overwrite it silently.
-pub fn load(dir) {
-	var p = filePath(dir)
+pub fn load(dir) { return readFile(filePath(dir)) }
+
+# The same, for any one file (a backup).
+pub fn readFile(p) {
 	var ty = path.type(p)
 	if (ty == null) { return {ok: true, data: empty(), missing: true, error: null} }
 	if (ty != "file") { return {ok: false, data: null, missing: false, error: "${FILE_NAME} is not a regular file"} }
@@ -228,4 +230,60 @@ pub fn resetAll(dir, confirmed, now) {
 		try { file.move(p, backup) } catch (e) { return {ok: false, error: "cannot back up progress: ${e.message}"} }
 	}
 	return save(dir, empty())
+}
+
+# ---- backups (a "save game" you can copy aside and bring back) ---------------
+# progress.json is saved on its own after every completed lesson. A backup is a
+# copy of it kept in <data dir>/backups. Restoring replaces the progress file with
+# a validated backup, after first keeping the current one as a backup too.
+
+fn stampOf(now) { return text.replace(text.replace(now, ":", ""), "-", "") }
+
+pub fn backupDir(dir) { return path.join(dir, "backups") }
+
+# Copy the progress file to backups/progress-STAMP.json. {ok, error, name}.
+pub fn backup(dir, now) {
+	var p = filePath(dir)
+	if (path.type(p) != "file") { return {ok: false, error: "there is no saved progress to back up yet", name: null} }
+	var l = load(dir)
+	if (!l.ok) { return {ok: false, error: "your progress file cannot be read, so it was not backed up: ${l.error}", name: null} }
+	var name = "progress-${stampOf(now)}.json"
+	try {
+		file.mkdir(backupDir(dir))
+		chmod 700 ${backupDir(dir)}
+		var tmp = path.join(backupDir(dir), "${name}.tmp-${sys.pid()}")
+		file.write(tmp, json.stringify(l.data, 2) + "\n")
+		chmod 600 ${tmp}
+		file.move(tmp, path.join(backupDir(dir), name))
+	} catch (e) { return {ok: false, error: "cannot write the backup: ${e.message}", name: null} }
+	return {ok: true, error: null, name: name}
+}
+
+# Names of the backups there are, newest first: those made here, and the
+# progress.json.bak-STAMP files that "Erase all progress" leaves behind.
+pub fn backups(dir) {
+	var names = []
+	var bd = backupDir(dir)
+	if (path.type(bd) == "dir") {
+		for (n in file.list(bd)) { if (regex('^progress-[0-9A-Za-z-]+\.json$').test(n)) { list.push(names, "backups/${n}") } }
+	}
+	if (path.type(dir) == "dir") {
+		for (n in file.list(dir)) { if (regex('^progress\.json\.bak-[0-9TZ]+$').test(n)) { list.push(names, n) } }
+	}
+	return list.reverse(list.sort(names))
+}
+
+# Bring a backup back. `name` must be one that backups() lists.
+pub fn restore(dir, name, now) {
+	if (!list.contains(backups(dir), name)) { return {ok: false, error: "that is not one of the backups"} }
+	var r = readFile(path.join(dir, name))
+	if (!r.ok) { return {ok: false, error: "that backup cannot be used: ${r.error}"} }
+	var a = acquire(dir)
+	if (!a.ok) { return {ok: false, error: a.error} }
+	defer release(dir)
+	if (path.type(filePath(dir)) == "file") {
+		var keep = backup(dir, "${now}")
+		if (!keep.ok && load(dir).ok) { return {ok: false, error: "the current progress could not be kept first: ${keep.error}"} }
+	}
+	return save(dir, r.data)
 }

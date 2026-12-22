@@ -12,9 +12,9 @@ import "./markdown" as markdown
 
 # Shared by show() and notice(): `styled` is drawn on a colour terminal, `plain`
 # elsewhere. `footer` is the key help on the bottom line.
-fn present(styled, plain, title, footer) {
+fn present(styled, plain, title, footer, color) {
 	var caps = ui.caps()
-	if (caps.level == "text" || caps.colors == "none") {
+	if (!color || caps.level == "text" || caps.colors == "none") {
 		ui.view(plain, {title: title})
 		return null
 	}
@@ -63,19 +63,19 @@ fn present(styled, plain, title, footer) {
 }
 
 # A lesson (Markdown, already made safe by display.block).
-pub fn show(body, title) {
-	return present(markdown.render(body, true), markdown.render(body, false), title, "Up/Down PgUp/PgDn scroll   Home/End   q or Esc: back")
+pub fn show(body, title, color = true) {
+	return present(markdown.render(body, true), markdown.render(body, false), title, "Up/Down PgUp/PgDn scroll   Home/End   q or Esc: back", color)
 }
 
 # Messages from the program, as written (no Markdown). Whatever untrusted text is
 # in them was escaped by display.line before it got here, and ui.text refuses
 # control characters anyway.
-pub fn notice(message) {
+pub fn notice(message, color = true) {
 	var colour = []
 	var plain = []
 	for (l in text.split(message, "\n")) {
 		list.push(colour, markdown.inline(l, true))
 		list.push(plain, markdown.inline(l, false))
 	}
-	return present(text.join(colour, "\n"), text.join(plain, "\n"), "unixquest", "Press Enter, q or Esc to go on")
+	return present(text.join(colour, "\n"), text.join(plain, "\n"), "unixquest", "Press Enter, q or Esc to go on", color)
 }

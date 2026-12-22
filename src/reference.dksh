@@ -1,0 +1,78 @@
+# The Reference: every term the lessons define, in one searchable list. It is read
+# from the "Words you will meet" section of each shipped lesson, so it can never
+# say something the lessons do not, and nothing is stored. A term taught in
+# several lessons has one entry that lists each place.
+#
+#   entries(lib)           [{term, defs: [{text, id, title}]}], sorted by term
+#   matching(entries, q)   the entries whose term or text contains q (any case)
+#   page(entry)            the Markdown page for one entry (safe: see below)
+#
+# The text comes from lesson files, which are untrusted, so `page` passes it
+# through display.block and the caller shows that, never the raw text.
+
+import "./display" as display
+import "./library" as library
+
+const SECTION = "## Words you will meet"
+
+# One lesson's terms: [{term, text}]. A term starts with "- **Term**" and its text
+# follows the first ": " after the bold part; indented lines continue it.
+pub fn termsOf(markdown) {
+	var out = []
+	var inSection = false
+	var start = regex('^- \*\*([^*]+)\*\*(.*)$')
+	for (line in text.split(markdown, "\n")) {
+		if (text.startsWith(line, "## ")) { inSection = text.trim(line) == SECTION ; continue }
+		if (!inSection) { continue }
+		var m = start.match(line)
+		if (m != null) {
+			var rest = m[2]
+			var at = text.indexOf(rest, ": ")
+			var body = (at == null || at < 0) ? text.trim(rest) : text.trim(text.slice(rest, at + 2, len(rest)))
+			list.push(out, {term: text.trim(m[1]), text: body})
+		} else if (len(out) > 0 && text.startsWith(line, "  ") && text.trim(line) != "") {
+			out[len(out) - 1].text = out[len(out) - 1].text + " " + text.trim(line)
+		}
+	}
+	return out
+}
+
+pub fn entries(lib) {
+	var byKey = {}
+	var keys = []
+	for (id in lib.ids) {
+		var lesson = lib.lessons[id]
+		var title = lesson.manifest.lesson.title
+		for (t in termsOf(library.readText(lesson, "lesson.md"))) {
+			var key = text.lower(t.term)
+			if (!list.contains(keys, key)) { list.push(keys, key) ; byKey[key] = {term: t.term, defs: []} }
+			list.push(byKey[key].defs, {text: t.text, id: id, title: title})
+		}
+	}
+	var out = []
+	for (key in list.sort(keys)) { list.push(out, byKey[key]) }
+	return out
+}
+
+# How a term is written in a list: without the backticks that mark code.
+pub fn label(term) { return display.line(text.replace(term, "`", "")) }
+
+pub fn matching(all, query) {
+	var q = text.lower(text.trim(query))
+	if (q == "") { return all }
+	var out = []
+	for (e in all) {
+		var hit = text.contains(text.lower(e.term), q)
+		for (d in e.defs) { if (text.contains(text.lower(d.text), q)) { hit = true } }
+		if (hit) { list.push(out, e) }
+	}
+	return out
+}
+
+pub fn page(e) {
+	var t = "# ${display.line(label(e.term))}\n\n"
+	for (d in e.defs) {
+		t = t + display.block(d.text) + "\n\n**From the lesson:** ${display.line(d.title)} (${display.line(d.id)})\n\n"
+	}
+	return t + "Press Enter to open that lesson."
+}

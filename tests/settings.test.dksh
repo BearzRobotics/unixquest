@@ -1,0 +1,57 @@
+# Settings: defaults, validation, atomic save, and a bad file is never overwritten.
+import "../src/settings" as st
+
+fn dir() { return path.join(file.tempDir(), "cfg") }
+
+test "no file means the defaults" {
+	var r = st.load(dir())
+	testing.eq(r.ok, true)
+	testing.eq(r.data.default_shell, "ask")
+	testing.eq(r.data.panes, true)
+	testing.eq(r.data.color, true)
+}
+
+test "a saved value comes back, and the file is private" {
+	var d = dir()
+	var s = st.defaults()
+	s.default_shell = "dksh"
+	testing.eq(st.save(d, s, "2026-12-22T10:00:00Z").ok, true)
+	testing.eq(st.load(d).data.default_shell, "dksh")
+	testing.eq(text.trim(capture(stat -c %a ${path.join(d, "settings.json")}).out), "600")
+}
+
+test "invalid values and unknown fields are refused, on load and on save" {
+	var bad = st.defaults()
+	bad.default_shell = "zsh"
+	testing.eq(len(st.validate(bad)) > 0, true)
+	testing.eq(st.save(dir(), bad, "x").ok, false)
+	var extra = st.defaults()
+	extra.surprise = 1
+	testing.eq(len(st.validate(extra)) > 0, true)
+	var wrong = st.defaults()
+	wrong.panes = "yes"
+	testing.eq(len(st.validate(wrong)) > 0, true)
+	testing.eq(len(st.validate([1])) > 0, true)
+}
+
+test "a broken file gives the defaults and an error, and saving moves it aside first" {
+	var d = dir()
+	file.mkdir(d)
+	file.write(path.join(d, "settings.json"), "{not json")
+	var r = st.load(d)
+	testing.eq(r.ok, false)
+	testing.eq(r.data.default_shell, "ask")
+	testing.eq(st.save(d, st.defaults(), "2026-12-22T10:00:00Z").ok, true)
+	testing.eq(file.read(path.join(d, "settings.json.bad-20261222T100000Z")), "{not json")
+	testing.eq(st.load(d).ok, true)
+}
+
+test "a file that is too large is refused, and next() cycles through the choices" {
+	var d = dir()
+	file.mkdir(d)
+	file.write(path.join(d, "settings.json"), text.repeat("x", 5000))
+	testing.eq(st.load(d).ok, false)
+	testing.eq(st.next(st.SHELLS, "ask"), "bash")
+	testing.eq(st.next(st.SHELLS, "dksh"), "ask")
+	testing.eq(st.next(st.SHELLS, "nonsense"), "ask")
+}

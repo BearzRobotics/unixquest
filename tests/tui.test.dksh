@@ -13,8 +13,9 @@ fn store() { return path.join(file.tempDir(), "unixquest") }
 fn app(answers, be = null, dir = null, root = CURRICULUM) {
 	var screen = tui.ScriptedUi()
 	screen.answers = answers
-	var a = tui.App(screen, root, be orelse backend.UnavailableBackend(), dir orelse store())
-	return {app: a, screen: screen}
+	var cfg = path.join(file.tempDir(), "cfg")
+	var a = tui.App(screen, root, be orelse backend.UnavailableBackend(), dir orelse store(), cfg)
+	return {app: a, screen: screen, cfg: cfg}
 }
 
 fn saidAny(screen, needle) {
@@ -35,7 +36,7 @@ test "quit from the main menu returns 0; Escape also quits" {
 	testing.eq(e.app.run(), 0)
 }
 
-test "main menu lists every SPECS item and marks unbuilt ones in words" {
+test "main menu lists every SPECS item" {
 	var t = app(["Quit"])
 	t.app.run()
 	var m = t.screen.shown[0]
@@ -43,15 +44,75 @@ test "main menu lists every SPECS item and marks unbuilt ones in words" {
 	testing.eq(len(m.items), 8)
 	assert(text.startsWith(m.items[0], "Continue: Your first command"), m.items[0])
 	testing.eq(m.items[1], "Learning paths")
-	for (i in [5, 6]) { assert(text.contains(m.items[i], "not available yet"), m.items[i]) }
+	testing.eq(m.items[5], "Reference")
+	testing.eq(m.items[6], "Settings")
 	testing.eq(m.items[7], "Quit")
 }
 
-test "unbuilt menu items say so and return to the menu" {
-	var t = app(["Reference", "Settings", "Quit"])
+test "Reference lists the terms, searches, and opens the lesson that teaches a term" {
+	var t = app(["Reference", "Search", "exit status", null, "Quit"])
 	t.app.run()
-	assert(saidAny(t.screen, "Reference is not available in this version"))
-	assert(saidAny(t.screen, "Settings is not available in this version"))
+	var all = menuNamed(t.screen, "Reference")
+	assert(len(all.items) > 100, "few terms: ${len(all.items)}")
+	assert(text.startsWith(all.items[0], "Search the terms"))
+	assert(list.contains(all.items, "Exit status"))
+	var narrowed = null
+	for (m in t.screen.shown) { if (m.title == "Reference" && text.startsWith(m.items[0], "Search: exit status")) { narrowed = m } }
+	assert(narrowed != null && len(narrowed.items) < 20, "search did not narrow the list")
+}
+
+test "Settings: change and keep the default shell, panes and colour, and say where files are" {
+	var t = app(["Settings", "Default shell", "Two-pane", "Colour", "Where my files", null, "Quit"])
+	t.app.run()
+	var saved = json.load(path.join(t.cfg, "settings.json"))
+	testing.eq(saved.default_shell, "bash")
+	testing.eq(saved.panes, false)
+	testing.eq(saved.color, false)
+	assert(saidAny(t.screen, "Progress and backups:"))
+	var last = t.screen.configured[len(t.screen.configured) - 1]
+	testing.eq(last.color, false)
+}
+
+test "a saved setting is read again next time, and a broken settings file is reported, not overwritten" {
+	var t = app(["Settings", "Default shell", null, "Quit"])
+	t.app.run()
+	var t2 = tui.ScriptedUi()
+	t2.answers = ["Quit"]
+	var a2 = tui.App(t2, CURRICULUM, backend.UnavailableBackend(), store(), t.cfg)
+	a2.run()
+	testing.eq(a2.settings.default_shell, "bash")
+	var bad = path.join(file.tempDir(), "cfg2")
+	file.mkdir(bad)
+	file.write(path.join(bad, "settings.json"), "{not json")
+	var t3 = tui.ScriptedUi()
+	t3.answers = ["Quit"]
+	var a3 = tui.App(t3, CURRICULUM, backend.UnavailableBackend(), store(), bad)
+	a3.run()
+	assert(saidAny(t3, "settings file could not be read"))
+	testing.eq(file.read(path.join(bad, "settings.json")), "{not json")
+}
+
+test "backing up and restoring progress through Settings" {
+	var dir = store()
+	progress.update(dir, fn(d) { return progress.recordCompletion(d, {id: "first-steps-001", revision: 1, xp: 25}, ["first-file"], "2026-03-01T10:00:00Z") })
+	var t = app(["Settings", "Back up", null, "Quit"], null, dir)
+	t.app.run()
+	assert(saidAny(t.screen, "backed up as progress-"))
+	progress.resetAll(dir, true, "2026-03-02T10:00:00Z")
+	testing.eq(progress.xpTotal(progress.load(dir).data), 0)
+	var t2 = app(["Settings", "Restore", "backups/progress-", true, null, "Quit"], null, dir)
+	t2.app.run()
+	assert(saidAny(t2.screen, "Progress restored from"))
+	testing.eq(progress.xpTotal(progress.load(dir).data), 25)
+}
+
+test "the default shell setting skips the question when a lesson offers both" {
+	var t = app(["Quit"])
+	t.app.run()
+	t.app.settings.default_shell = "dksh"
+	assert(t.app.chooseShell({shells: ["bash", "dksh"]}) == "dksh")
+	t.app.settings.default_shell = "bash"
+	assert(t.app.chooseShell({shells: ["bash"]}) == "bash")
 }
 
 test "learning paths show counts and lessons with status words" {
@@ -337,7 +398,7 @@ test "Practice lists only completed lessons and never changes XP" {
 	var m = menuNamed(t.screen, "Practice: repeat a completed lesson (no extra XP)")
 	assert(m != null, "no practice menu")
 	testing.eq(len(m.items), 2)
-	assert(text.contains(m.items[0], "(first-steps-001)"), m.items[0])
+	assert(text.contains(m.items[0], "Your first command"), m.items[0])
 	testing.eq(progress.xpTotal(progress.load(dir).data), 25)
 }
 
@@ -383,6 +444,20 @@ test "the main menu has a page for every item: next lesson, paths with counts, p
 	assert(!text.contains(home[1], "Missions: "), "the missions path is not listed under Learning paths")
 	assert(text.contains(home[2], "Missions") && text.contains(home[2], "0 of 3 completed"), home[2])
 	assert(text.contains(home[4], "XP: 0") && text.contains(home[4], "Rank: Apprentice"), home[4])
-	assert(text.contains(home[5], "not built") && text.contains(home[6], "not built"))
+	assert(text.contains(home[5], "Reference") && text.contains(home[5], "terms"), home[5])
+	assert(text.contains(home[6], "Settings") && text.contains(home[6], "shell"), home[6])
 	assert(text.contains(home[7], "Quit"))
+}
+
+test "every list of lessons has a page for each item, and the shell question has pages too" {
+	var screen = tui.ScriptedUi()
+	screen.pane = true
+	screen.answers = ["Learning paths", "Unix fundamentals", null, null, "Quit"]
+	var a = tui.App(screen, CURRICULUM, backend.UnavailableBackend(), store(), path.join(file.tempDir(), "cfg"))
+	a.run()
+	var lessons = null
+	for (i in 0..len(screen.shown)) { if (screen.shown[i].title == "Unix fundamentals") { lessons = screen.pages[i] } }
+	assert(lessons != null && len(lessons) > 5)
+	assert(text.contains(lessons[0], "What is checked") && text.contains(lessons[0], "Press Enter to open it"), lessons[0])
+	assert(text.contains(screen.pages[1][0], "completed") && text.contains(screen.pages[1][0], "Press Enter to choose a lesson"), screen.pages[1][0])
 }

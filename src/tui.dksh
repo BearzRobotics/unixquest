@@ -8,6 +8,8 @@
 import "./display" as display
 import "./pager" as pager
 import "./splitview" as splitview
+import "./settings" as prefs
+import "./reference" as reference
 import "./library" as library
 import "./progress" as progress
 import "./engine" as engine
@@ -20,6 +22,12 @@ pub class RealUi {
 	# shown on a notice screen the learner dismisses. (Printing them would be
 	# useless on a full-screen terminal: the next menu repaints everything.)
 	var pending = []
+	var panes = true     # settings: the left-menu/right-page screens
+	var color = true     # settings: colour in lessons and notices
+
+	fn configure(st) { self.panes = st.panes ; self.color = st.color }
+	# One line of text from the learner (null if they press Escape).
+	fn ask(prompt) { self.flush(false) ; return ui.input(prompt, {}) }
 
 	fn menu(items, title) { self.flush(false) ; return ui.menu(items, {title: title}) }
 	fn confirm(question) { self.flush(false) ; return ui.confirm(question) }
@@ -34,14 +42,14 @@ pub class RealUi {
 	# Lessons are Markdown. pager.show draws them with colour on a colour terminal
 	# and as plain readable text elsewhere. `body` is already made safe by
 	# display.block, so lesson text cannot send a terminal code.
-	fn view(body, title) { self.flush(false) ; pager.show(body, title) }
+	fn view(body, title) { self.flush(false) ; pager.show(body, title, self.color) }
 	# The lesson screen: a menu on the left and the page for the highlighted item on
 	# the right. Where that cannot be drawn this is an ordinary menu and
 	# hasPane() is false, so the caller says things with say() instead.
-	fn hasPane() { return splitview.available() }
+	fn hasPane() { return self.panes && splitview.available() }
 	fn split(items, title, body, start) {
 		self.flush(false)
-		if (!splitview.available()) { return ui.menu(items, {title: title}) }
+		if (!self.hasPane()) { return ui.menu(items, {title: title}) }
 		return splitview.run(items, title, body, start)
 	}
 	fn say(message) {
@@ -53,7 +61,7 @@ pub class RealUi {
 		if (len(self.pending) == 0) { return null }
 		var all = text.join(self.pending, "\n")
 		self.pending = []
-		if (direct) { print(all + "\n") } else { pager.notice(all) }
+		if (direct) { print(all + "\n") } else { pager.notice(all, self.color) }
 		return null
 	}
 }
@@ -106,6 +114,10 @@ pub class ScriptedUi {
 	fn view(body, title) { list.push(self.viewed, {title: title, body: body}) }
 	fn say(message) { list.push(self.said, message) }
 	fn flush(direct) { return null }
+	fn configure(st) { list.push(self.configured, st) }
+	var configured = []
+	# A string (or null for Escape) answers ask().
+	fn ask(prompt) { list.push(self.shown, {title: prompt, items: []}) ; return self.next("ask") }
 	var pane = false    # tests set this to act as a screen with a right-hand page
 	var pages = []      # each time: what the right-hand page showed for every item
 	fn hasPane() { return self.pane }
@@ -139,8 +151,13 @@ pub class App {
 	var root = null
 	var data = null
 	var saveWarning = null
+	var cfg = null          # where settings are kept (null: not saved)
+	var settings = null
+	var terms = null        # the Reference entries, read on first use
 
-	fn init(screen, root, backend, dir) {
+	fn init(screen, root, backend, dir, cfg = null) {
+		self.cfg = cfg
+		self.settings = prefs.defaults()
 		self.screen = screen
 		self.root = root
 		self.backend = backend
@@ -166,6 +183,10 @@ pub class App {
 		}
 		self.paths = library.learningPaths(self.root, self.lib).paths
 		self.reload()
+		var sl = prefs.load(self.cfg)
+		self.settings = sl.data
+		self.screen.configure(self.settings)
+		if (!sl.ok) { self.screen.say("Your settings file could not be read, so the defaults are used: ${display.line(sl.error)}\nIt was not changed. Saving a setting moves it aside first.") }
 		var rec = engine.recoverOrphans(self.backend)
 		if (len(rec.recovered) > 0) { self.screen.say("Cleaned up ${len(rec.recovered)} practice lab(s) left over from an earlier run.") }
 		if (self.saveWarning != null) {
@@ -179,7 +200,7 @@ pub class App {
 			var next = library.nextLesson(self.lib, self.paths, self.data)
 			var cont = next == null ? "Continue (every lesson is completed)" : "Continue: ${display.line(self.lib.lessons[next].manifest.lesson.title)}"
 			var items = [cont, "Learning paths", "Missions", "Practice",
-				"Progress", "Reference (not available yet)", "Settings (not available yet)", "Quit"]
+				"Progress", "Reference", "Settings", "Quit"]
 			var i = self.screen.split(items, "unixquest", fn(k) { return self.homePage(k, next) }, home)
 			if (i != null) { home = i }
 			if (i == null || i == 7) { self.screen.flush(true) ; return 0 }
@@ -188,8 +209,30 @@ pub class App {
 			else if (i == 2) { self.missionsScreen() }
 			else if (i == 3) { self.practiceScreen() }
 			else if (i == 4) { self.progressScreen() }
-			else { self.screen.say("${text.trim(text.cut(items[i], " (")[0])} is not available in this version.") }
+			else if (i == 5) { self.referenceScreen() }
+			else { self.settingsScreen() }
 		}
+	}
+
+	# The page for one lesson in a list: what it is, where you stand, what it checks.
+	fn lessonPage(id) {
+		var l = self.lib.lessons[id].manifest.lesson
+		var st = library.lessonStatus(self.lib, self.data, id)
+		var t = "# ${display.line(l.title)}\n\n"
+		t = t + (st == "completed" ? "**Completed.** Practising again earns no more XP." : (st == "refresh" ? "**Review:** this lesson was updated since you completed it." : "**New.** Worth ${l.xp} XP, earned once."))
+		t = t + "\n\nLesson id: ${display.line(id)}"
+		if (l["estimated_minutes"] != null) { t = t + "\n\nAbout ${l.estimated_minutes} minutes. Nothing is timed." }
+		var need = library.missingPrerequisites(self.lib, self.data, id)
+		if (len(need) > 0 && st != "completed") { t = t + "\n\nDo these first: ${display.line(text.join(need, ", "))}" }
+		t = t + "\n\n## What is checked\n\n"
+		for (o in self.lib.lessons[id].manifest.objectives) { t = t + "- ${display.line(o.description)}\n" }
+		return t + "\nPress Enter to open it."
+	}
+
+	# The terms for the Reference, read once.
+	fn termList() {
+		if (self.terms == null) { self.terms = reference.entries(self.lib) }
+		return self.terms
 	}
 
 	# How many of a path's lessons are completed.
@@ -237,6 +280,8 @@ pub class App {
 			}
 			return "# Progress\n\nXP: ${xp}\n\nLessons completed: ${len(doneIds)} of ${len(self.lib.ids)}\n" + md
 		}
+		if (k == 5) { return "# Reference\n\nEvery term the lessons define, in one list you can search. ${len(self.termList())} terms, each with the lesson that teaches it." }
+		if (k == 6) { return "# Settings\n\nChoose the default shell, turn the two-pane screens or colour off, back up and restore your progress, and see where your files are kept." }
 		if (k == 7) { return "# Quit\n\nLeave unixquest. Your progress is already saved." }
 		return "# Not available yet\n\nThis part is planned but not built in this version."
 	}
@@ -265,40 +310,53 @@ pub class App {
 			return
 		}
 		var items = []
-		for (id in ids) { list.push(items, display.line("${self.lib.lessons[id].manifest.lesson.title} (${id})")) }
+		for (id in ids) { list.push(items, display.line(self.lib.lessons[id].manifest.lesson.title)) }
 		list.push(items, "Back")
+		var sel = 0
 		while (true) {
-			var i = self.screen.menu(items, "Practice: repeat a completed lesson (no extra XP)")
+			var i = self.screen.split(items, "Practice: repeat a completed lesson (no extra XP)", fn(k) { return k < len(ids) ? self.lessonPage(ids[k]) : "Back to the main menu." }, sel)
 			if (i == null || i == len(ids)) { return }
+			sel = i
 			self.practice(self.lib.lessons[ids[i]])
 		}
+	}
+
+	# The page for a learning path: its lessons and where you stand in each.
+	fn pathPage(p) {
+		var t = "# ${display.line(p.title)}\n\n${self.pathDone(p)} of ${len(p.lessons)} completed.\n\n"
+		for (id in p.lessons) {
+			var st = library.lessonStatus(self.lib, self.data, id)
+			t = t + "- ${st == "completed" ? "[done]" : (st == "refresh" ? "[review]" : "[new]")} ${display.line(self.lib.lessons[id].manifest.lesson.title)}\n"
+		}
+		return t + "\nPress Enter to choose a lesson."
 	}
 
 	fn pathsScreen() {
 		var shown = []
 		for (p in self.paths) { if (p.id != "missions") { list.push(shown, p) } }
+		var sel = 0
 		while (true) {
+			self.reload()
 			var items = []
-			for (p in shown) {
-				var done = 0
-				for (id in p.lessons) { if (library.lessonStatus(self.lib, self.data, id) == "completed") { done += 1 } }
-				list.push(items, display.line("${p.title} (${done} of ${len(p.lessons)} completed)"))
-			}
+			for (p in shown) { list.push(items, display.line("${p.title} (${self.pathDone(p)} of ${len(p.lessons)} completed)")) }
 			list.push(items, "Back")
-			var i = self.screen.menu(items, "Learning paths")
+			var i = self.screen.split(items, "Learning paths", fn(k) { return k < len(shown) ? self.pathPage(shown[k]) : "Back to the main menu." }, sel)
 			if (i == null || i == len(shown)) { return }
+			sel = i
 			self.lessonsScreen(shown[i])
 		}
 	}
 
 	fn lessonsScreen(p) {
+		var sel = 0
 		while (true) {
 			self.reload()
 			var items = []
 			for (id in p.lessons) { list.push(items, label(self.lib, self.data, id)) }
 			list.push(items, "Back")
-			var i = self.screen.menu(items, display.line(p.title))
+			var i = self.screen.split(items, display.line(p.title), fn(k) { return k < len(p.lessons) ? self.lessonPage(p.lessons[k]) : "Back to the list of paths." }, sel)
 			if (i == null || i == len(p.lessons)) { return }
+			sel = i
 			self.lessonScreen(p.lessons[i])
 		}
 	}
@@ -359,7 +417,11 @@ pub class App {
 
 	fn chooseShell(l) {
 		if (len(l.shells) == 1) { return l.shells[0] }
-		var i = self.screen.menu(l.shells + ["Cancel"], "Which shell do you want to practise with?")
+		var want = self.settings.default_shell
+		if (want != "ask" && list.contains(l.shells, want)) { return want }
+		var blurbs = {bash: "# bash\n\nThe most common shell on Linux. Pick it to learn what most guides and servers use.", dksh: "# dksh\n\nThe shell this program is written in, with a simpler and more consistent language. Pick it to learn dksh."}
+		var shellPage = fn(k) { return k < len(l.shells) ? (blurbs[l.shells[k]] orelse "") : "Go back without opening a lab." }
+		var i = self.screen.split(l.shells + ["Cancel"], "Which shell do you want to practise with?", shellPage, 0)
 		if (i == null || i == len(l.shells)) { return null }
 		return l.shells[i]
 	}
@@ -396,9 +458,17 @@ pub class App {
 			return
 		}
 		self.screen.say("Practice lab ready (${shell}). Your files here are disposable.")
+		var labSel = 0
 		while (true) {
 			var items = ["Open a ${shell} shell", "Validate my work", "Reset the lab", "Leave the lab"]
-			var i = self.screen.menu(items, "Practice lab: ${display.line(l.title)}")
+			var labPage = fn(k) {
+				if (k == 0) { return "# Open a ${shell} shell\n\nA real shell inside the lab, with the lesson's files in it. Try the task there. Type `exit` (or press Ctrl-D) to come back here. Your files are kept." }
+				if (k == 1) { return "# Validate my work\n\nCheck what is in the lab against the lesson's objectives. It tells you what passed and what to look at next. Nothing here is timed, and a wrong attempt costs nothing." }
+				if (k == 2) { return "# Reset the lab\n\nPut the files back exactly as the lesson started. Your saved progress is kept." }
+				return "# Leave the lab\n\nClose the lab. Anything you made in it is discarded; completed lessons stay completed."
+			}
+			var i = self.screen.split(items, "Practice lab: ${display.line(l.title)}", labPage, labSel)
+			if (i != null && i != 3) { labSel = i }
 			if (i == null || i == 3) {
 				if (s.state == "completed" || self.screen.confirmLeave("Leave the lab? Anything you made in it is discarded.")) { return }
 			}
@@ -439,6 +509,7 @@ pub class App {
 	}
 
 	fn progressScreen() {
+		var sel = 0
 		while (true) {
 			self.reload()
 			var done = 0
@@ -451,8 +522,14 @@ pub class App {
 			var doneIds = []
 			for (id in self.lib.ids) { if (progress.isCompleted(self.data, id)) { list.push(doneIds, id) } }
 			var summary = "XP: ${progress.xpTotal(self.data)}\nLessons completed: ${done} of ${len(self.lib.ids)}\n" + achievements.report(progress.xpTotal(self.data), self.paths, doneIds) + "\n${text.join(lines, "\n")}\n"
-			var i = self.screen.menu(["Show my progress", "Erase all progress...", "Back"], "Progress")
+			var page = fn(k) {
+				if (k == 0) { return "# Show my progress\n\nYour XP, rank, achievements and every lesson with its status.\n\n${self.where()}" }
+				if (k == 1) { return "# Erase all progress\n\nStart again from zero. The old file is kept as a backup first, and your lessons are not touched.\n\nYou are asked to confirm." }
+				return "Back to the main menu."
+			}
+			var i = self.screen.split(["Show my progress", "Erase all progress...", "Back"], "Progress", page, sel)
 			if (i == null || i == 2) { return }
+			sel = i
 			if (i == 0) { self.screen.view(summary, "Progress") }
 			else if (i == 1) {
 				if (self.saveWarning != null) { self.screen.say("Progress cannot be changed while the progress file is unreadable.") }
@@ -462,5 +539,98 @@ pub class App {
 				}
 			}
 		}
+	}
+
+	# Where the save file is, in words (it is saved by itself after every lesson).
+	fn where() {
+		return "Your progress is saved automatically after every lesson you complete, in:\n\n    ${display.line(self.dir)}/progress.json"
+	}
+
+	# Reference: a list of terms on the left, the definition on the right. "Search"
+	# narrows the list; Enter on a term opens the lesson that teaches it.
+	fn referenceScreen() {
+		var all = self.termList()
+		var query = ""
+		var sel = 0
+		while (true) {
+			var found = reference.matching(all, query)
+			var items = [query == "" ? "Search the terms..." : "Search: ${display.line(query)} (${len(found)} found)"]
+			for (e in found) { list.push(items, reference.label(e.term)) }
+			var page = fn(k) {
+				if (k == 0) { return "# Search\n\nPress Enter and type part of a word or of what it means. An empty search shows every term.\n\n${len(found)} of ${len(all)} terms shown." }
+				return reference.page(found[k - 1])
+			}
+			var i = self.screen.split(items, "Reference", page, sel)
+			if (i == null) { return }
+			sel = i
+			if (i == 0) {
+				var q = self.screen.ask("Search the terms (Esc cancels)")
+				if (q != null) { query = text.trim(q) ; sel = 0 }
+			} else {
+				var d = found[i - 1].defs
+				if (len(d) == 1) { self.lessonScreen(d[0].id) }
+				else {
+					var names = []
+					for (x in d) { list.push(names, display.line("${x.title} (${x.id})")) }
+					var j = self.screen.split(names + ["Back"], "Which lesson?", fn(k) { return k < len(d) ? "# ${display.line(d[k].title)}\n\n${display.block(d[k].text)}" : "Back to the term list." }, 0)
+					if (j != null && j < len(d)) { self.lessonScreen(d[j].id) }
+				}
+			}
+		}
+	}
+
+	# Settings: values you can change, and what to do with your save.
+	fn settingsScreen() {
+		var sel = 0
+		while (true) {
+			var st = self.settings
+			var items = ["Default shell: ${st.default_shell}", "Two-pane screens: ${st.panes ? "on" : "off"}", "Colour: ${st.color ? "on" : "off"}",
+				"Back up my progress", "Restore a backup...", "Where my files are", "Back"]
+			var page = fn(k) {
+				if (k == 0) { return "# Default shell\n\nWhich shell a practice lab opens when a lesson offers both bash and dksh.\n\n- ask: ask every time\n- bash\n- dksh\n\nPress Enter to change it." }
+				if (k == 1) { return "# Two-pane screens\n\nMenus with a page beside them. Turn them off for plain full-screen lists (for a small window or a screen reader).\n\nPress Enter to switch." }
+				if (k == 2) { return "# Colour\n\nColour in lessons and messages. Turn it off if it is hard to read; the text is the same.\n\nPress Enter to switch." }
+				if (k == 3) { return "# Back up my progress\n\nCopy your saved progress to a dated file, so you can bring it back later.\n\n${self.where()}" }
+				if (k == 4) { return "# Restore a backup\n\nReplace your progress with a backup. Your current progress is kept as a backup first, so you can undo it.\n\nBackups found: ${len(progress.backups(self.dir))}" }
+				if (k == 5) { return "# Where my files are\n\nProgress and backups: ${display.line(self.dir)}\n\nSettings: ${self.cfg == null ? "not saved (no place was found)" : display.line(self.cfg)}\n\nLessons: ${display.line(self.root)}\n\nLabs are made in a private folder and removed when you leave them." }
+				return "Back to the main menu."
+			}
+			var i = self.screen.split(items, "Settings", page, sel)
+			if (i == null || i == 6) { return }
+			sel = i
+			if (i == 0) { st.default_shell = prefs.next(prefs.SHELLS, st.default_shell) ; self.saveSettings() }
+			else if (i == 1) { st.panes = !st.panes ; self.saveSettings() }
+			else if (i == 2) { st.color = !st.color ; self.saveSettings() }
+			else if (i == 3) {
+				var b = progress.backup(self.dir, progress.nowStamp())
+				self.screen.say(b.ok ? "Progress backed up as ${display.line(b.name)} in ${display.line(progress.backupDir(self.dir))}." : "Not backed up: ${display.line(b.error)}")
+			}
+			else if (i == 4) { self.restoreScreen() }
+			else if (i == 5) { self.screen.say("Progress and backups: ${display.line(self.dir)}\nSettings: ${self.cfg == null ? "not saved (no place was found)" : display.line(self.cfg)}\nLessons: ${display.line(self.root)}") }
+		}
+	}
+
+	fn saveSettings() {
+		self.screen.configure(self.settings)
+		var r = prefs.save(self.cfg, self.settings, progress.nowStamp())
+		if (!r.ok) { self.screen.say("The setting is changed for this session only: ${display.line(r.error)}") }
+	}
+
+	fn restoreScreen() {
+		var names = progress.backups(self.dir)
+		if (len(names) == 0) { self.screen.say("There are no backups yet. Choose \"Back up my progress\" first.") ; return }
+		var items = []
+		for (n in names) { list.push(items, display.line(n)) }
+		items = items + ["Cancel"]
+		var i = self.screen.split(items, "Restore which backup?", fn(k) {
+			if (k >= len(names)) { return "Do nothing." }
+			var r = progress.readFile(path.join(self.dir, names[k]))
+			if (!r.ok) { return "# Cannot be used\n\n${display.line(r.error)}" }
+			return "# ${display.line(names[k])}\n\nXP: ${progress.xpTotal(r.data)}\n\nLessons completed: ${len(list.keys(r.data.lessons))}\n\nPress Enter to restore it. Your current progress is kept as a backup first."
+		}, 0)
+		if (i == null || i == len(names)) { return }
+		if (!self.screen.confirm("Replace your progress with ${names[i]}? Your current progress is kept as a backup first.")) { return }
+		var r = progress.restore(self.dir, names[i], progress.nowStamp())
+		self.screen.say(r.ok ? "Progress restored from ${display.line(names[i])}." : "Not restored: ${display.line(r.error)}")
 	}
 }

@@ -13,6 +13,7 @@ import "./backend" as backend
 import "./bwrap" as bwrap
 import "./tui" as tui
 import "./doctor" as doctor
+import "./settings" as settings
 
 const MAX_LESSONS = 5000
 
@@ -321,7 +322,7 @@ fn menuCommand(rest, deps) {
 	# The real backend checks its own protections the first time a lab is asked
 	# for, and says "unavailable" (never falls back to the host) if any is missing.
 	var be = deps["backend"] orelse bwrap.BwrapBackend(null, deps["labs"] orelse null)
-	var app = tui.App(screen, c.root, be, c.dir)
+	var app = tui.App(screen, c.root, be, c.dir, deps["config"] orelse settings.defaultDir())
 	return result(app.run(), "", "")
 }
 

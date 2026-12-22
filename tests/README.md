@@ -13,6 +13,8 @@ Verified DKSH tests live here. See docs/TESTING.md.
 | markdown.test.dksh | the lesson reader: marks removed, paragraphs joined, code kept, no terminal codes can come from lesson text | `dksh --test tests/markdown.test.dksh` |
 | highlight.test.dksh | colour for shell commands, dksh and TOML in lessons; no terminal code can come through lesson text | `dksh --test tests/highlight.test.dksh` |
 | tui-pty.test.dksh | the real menu on a pseudo-terminal: a hint stays on screen until dismissed (skipped without `script`) | `dksh --test tests/tui-pty.test.dksh` |
+| settings.test.dksh | settings file: defaults, validation, atomic save, a bad file is moved aside | `dksh --test tests/settings.test.dksh` |
+| reference.test.dksh | the Reference: terms read from the lessons, search, escape-safe pages | `dksh --test tests/reference.test.dksh` |
 | bwrap.test.dksh | bubblewrap probe refusals with a fake host, flag checks, and one real probe of this machine (skipped without bwrap) | `dksh --test tests/bwrap.test.dksh` |
 | bwrap-labs.test.dksh | lab folders with canary files outside the labs root: hostile fixtures, symlinked root and lab folders, forged ids, hostile leftovers on close, pid-reuse and crashed-owner recovery, one real bubblewrap round trip (skipped without bwrap). `bwrap-worker.dksh` is its helper | `dksh --test tests/bwrap-labs.test.dksh` |
 | bwrap-inspect.test.dksh | `inspect` and `reset` with real bubblewrap: links, FIFOs, huge/binary/unreadable files, impersonation, forged requests, injected failures; the sandbox arguments | `dksh --test tests/bwrap-inspect.test.dksh` |

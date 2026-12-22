@@ -202,3 +202,32 @@ test "an unwritable directory is reported, not crashed" {
 	assert(!r.ok)
 	assert(r.error != "")
 }
+
+test "backups: refuse when there is nothing to back up, copy, list newest first, restore, keep the current one" {
+	var d = path.join(file.tempDir(), "uq")
+	file.mkdir(d)
+	testing.eq(progress.backup(d, "2026-12-22T10:00:00Z").ok, false)
+	var data = progress.empty()
+	progress.recordCompletion(data, {id: "a-001", revision: 1, xp: 10}, ["x"], "2026-12-22T09:00:00Z")
+	progress.save(d, data)
+	testing.eq(progress.backup(d, "2026-12-22T10:00:00Z").name, "progress-20261222T100000Z.json")
+	testing.eq(progress.backup(d, "2026-12-22T11:00:00Z").ok, true)
+	testing.eq(progress.backups(d)[0], "backups/progress-20261222T110000Z.json")
+	progress.resetAll(d, true, "2026-12-22T12:00:00Z")
+	testing.eq(progress.xpTotal(progress.load(d).data), 0)
+	testing.eq(progress.restore(d, "backups/progress-20261222T100000Z.json", "2026-12-22T13:00:00Z").ok, true)
+	testing.eq(progress.xpTotal(progress.load(d).data), 10)
+	testing.eq(list.contains(progress.backups(d), "backups/progress-20261222T130000Z.json"), true)
+}
+
+test "restore only accepts names backups() lists, and refuses a damaged backup without changing progress" {
+	var d = path.join(file.tempDir(), "uq")
+	file.mkdir(d)
+	progress.save(d, progress.empty())
+	testing.eq(progress.restore(d, "../../etc/passwd", "2026-12-22T10:00:00Z").ok, false)
+	testing.eq(progress.restore(d, "progress.json", "2026-12-22T10:00:00Z").ok, false)
+	file.mkdir(path.join(d, "backups"))
+	file.write(path.join(d, "backups", "progress-bad.json"), "{broken")
+	testing.eq(progress.restore(d, "backups/progress-bad.json", "2026-12-22T10:00:00Z").ok, false)
+	testing.eq(progress.load(d).ok, true)
+}
