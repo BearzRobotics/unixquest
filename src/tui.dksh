@@ -173,13 +173,15 @@ pub class App {
 			self.screen.say("The file was not changed. Fix or move it and start again.")
 		}
 		if (self.lib.problems > 0) { self.screen.say("${self.lib.problems} lesson(s) were skipped because they did not validate. Run `unixquest validate-content` to see why.") }
+		var home = 0
 		while (true) {
 			self.reload()
 			var next = library.nextLesson(self.lib, self.paths, self.data)
 			var cont = next == null ? "Continue (every lesson is completed)" : "Continue: ${display.line(self.lib.lessons[next].manifest.lesson.title)}"
 			var items = [cont, "Learning paths", "Missions", "Practice",
 				"Progress", "Reference (not available yet)", "Settings (not available yet)", "Quit"]
-			var i = self.screen.menu(items, "unixquest")
+			var i = self.screen.split(items, "unixquest", fn(k) { return self.homePage(k, next) }, home)
+			if (i != null) { home = i }
 			if (i == null || i == 7) { self.screen.flush(true) ; return 0 }
 			if (i == 0) { if (next != null) { self.lessonScreen(next) } else { self.screen.say("Every lesson is completed. Pick one from Learning paths to review it.") } }
 			else if (i == 1) { self.pathsScreen() }
@@ -188,6 +190,55 @@ pub class App {
 			else if (i == 4) { self.progressScreen() }
 			else { self.screen.say("${text.trim(text.cut(items[i], " (")[0])} is not available in this version.") }
 		}
+	}
+
+	# How many of a path's lessons are completed.
+	fn pathDone(p) {
+		var n = 0
+		for (id in p.lessons) { if (progress.isCompleted(self.data, id)) { n += 1 } }
+		return n
+	}
+
+	# The page shown beside the main menu for item k (Markdown; every piece of
+	# lesson or path text goes through display first).
+	fn homePage(k, next) {
+		if (k == 0) {
+			if (next == null) { return "# Every lesson is completed\n\nPick a lesson from Learning paths to review it, or repeat one in Practice." }
+			var l = self.lib.lessons[next].manifest.lesson
+			return "# Continue\n\nThe next lesson on your path:\n\n**${display.line(l.title)}** (${display.line(next)})\n\nWorth ${l.xp} XP, earned once."
+		}
+		if (k == 1) {
+			var t = "# Learning paths\n\nLessons grouped by topic. Choose a path, then a lesson.\n\n"
+			for (p in self.paths) {
+				if (p.id == "missions") { continue }
+				t = t + "- ${display.line(p.title)}: ${self.pathDone(p)} of ${len(p.lessons)} completed\n"
+			}
+			return t
+		}
+		if (k == 2) {
+			var mp = self.missionPath()
+			var t = "# Missions\n\nShort problems told as a story: something is wrong, and you work out what and fix it in a practice lab. There is no single right answer.\n\n"
+			if (mp == null) { return t + "No missions are installed in this curriculum." }
+			return t + "${self.pathDone(mp)} of ${len(mp.lessons)} completed."
+		}
+		if (k == 3) {
+			var n = 0
+			for (id in self.lib.ids) { if (progress.isCompleted(self.data, id)) { n += 1 } }
+			return "# Practice\n\nRepeat a lesson you have already completed, in a fresh lab, without earning XP again.\n\n${n} lesson(s) available."
+		}
+		if (k == 4) {
+			var doneIds = []
+			for (id in self.lib.ids) { if (progress.isCompleted(self.data, id)) { list.push(doneIds, id) } }
+			var xp = progress.xpTotal(self.data)
+			# The report is plain lines; make them Markdown paragraphs and a list.
+			var md = ""
+			for (line in text.lines(achievements.report(xp, self.paths, doneIds))) {
+				if (text.startsWith(line, "  ")) { md = md + "- " + text.trim(line) + "\n" } else if (line != "") { md = md + "\n" + line + "\n" }
+			}
+			return "# Progress\n\nXP: ${xp}\n\nLessons completed: ${len(doneIds)} of ${len(self.lib.ids)}\n" + md
+		}
+		if (k == 7) { return "# Quit\n\nLeave unixquest. Your progress is already saved." }
+		return "# Not available yet\n\nThis part is planned but not built in this version."
 	}
 
 	# Missions are the lessons of the learning path with the id "missions". They are

@@ -41,7 +41,11 @@ pub fn run(items, title, body, start) {
 
 	fn draw(full) {
 		var size = term.size()
-		var side = math.max(24, math.min(32, math.floor(size.columns / 3)))
+		# Wide enough for the longest item (plus the frame), but never more than
+		# half the window.
+		var longest = 0
+		for (it in items) { longest = math.max(longest, len(it)) }
+		var side = math.max(24, math.min(longest + 4, math.floor(size.columns / 2)))
 		var height = size.rows - 2
 		rows = height
 		if (full) {

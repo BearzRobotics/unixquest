@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The main menu is also a left-hand menu with a page on the right: the next lesson, each learning
+  path with how many lessons are done, missions, practice, progress (XP, rank, achievements) and
+  notes for the parts not built yet. Same fallbacks as the lesson screen.
 - The lesson screen is a left-hand menu with a right-hand page: the lesson, the hints revealed so far
   and the solution show on the page as you move through the menu. Enter on "Read the lesson" opens the
   full-screen reader; Enter on "Show the solution" reveals it (no extra question), a second Enter opens it
