@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.1.0 - 2026-12-22
+
+First tagged release. Early software: it runs from the source tree (no installer),
+needs dksh 0.16.0-alpha.6 or newer, bubblewrap, bash and `timeout`, and runs on
+Linux only. See docs/ROADMAP.md for what is and is not built (no container, VM or
+network labs yet; no embedded terminal; no exams).
 
 - Escape now goes back one screen in every menu and quits from the home menu.
   It already did in menus; the exception was the practice lab, where the "leave

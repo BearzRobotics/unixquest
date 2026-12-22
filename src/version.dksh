@@ -1,2 +1,2 @@
 # The single place the application version is defined.
-pub const VERSION = "0.1.0-dev"
+pub const VERSION = "0.1.0"
