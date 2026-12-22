@@ -43,6 +43,7 @@ redirection-001, find-001, then permissions-001 and -002.
 | grep-001 | Search inside files | viewing-001 | bash, dksh | draft; grep -i, -v, -c, -rl (checked with ugrep 7.8 as grep) |
 | textools-002 | Columns: cut, tr and sorting by a field | textools-001 | bash, dksh | draft; cut -d -f, tr, sort -t -k -n -r (checked with GNU coreutils) |
 | textools-003 | Find and replace with sed | textools-001 | bash, dksh | draft; `s///`, `g`, `d`, `-n p`, `-i` (checked with GNU sed) |
+| pipelines-001 | Chaining tools: pipelines, tee and xargs | grep-001, textools-002, textools-003 | bash, dksh | draft; `uniq -c`, `tee`, `xargs -n` (checked with GNU coreutils; ties in `sort -rn` are not relied on) |
 
 ## scripting (DKSH track first)
 

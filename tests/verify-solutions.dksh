@@ -46,6 +46,10 @@ fn put(body, name) { return "echo '" + body + "' > " + name }
 # Solutions mirror each lesson's solution.md. Alternates prove the check
 # accepts different valid methods.
 const SOLUTIONS = {
+	"pipelines-001": [
+		"cut -d' ' -f1 access.log | sort -u > visitors.txt; cut -d' ' -f1 access.log | sort | uniq -c | sort -rn | head -n 1 | sed 's/^ *[0-9]* //' > busiest.txt; grep ' 404\$' access.log | tee errors.txt; grep ' 200\$' access.log | cut -d' ' -f3 | sort -u > pages.txt; cut -d' ' -f1 access.log | sort -u | xargs -n 1 echo host: > hosts.txt",
+		"cut -d' ' -f1 access.log | sort | uniq > visitors.txt; cut -d' ' -f1 access.log | sort | uniq -c | sort -rn | head -1 | tr -s ' ' | cut -d' ' -f3 > busiest.txt; grep ' 404\$' access.log > errors.txt; cat errors.txt; grep -w 200 access.log | cut -d' ' -f3 | sort | uniq > pages.txt; cut -d' ' -f1 access.log | sort -u | sed 's/^/host: /' > hosts.txt",
+	],
 	"textools-003": [
 		"sed 's/cat/fox/' story.txt > first.txt; sed 's/cat/fox/g' story.txt > all.txt; sed '/dog/d' story.txt > nodog.txt; sed -n 2,3p story.txt > middle.txt; cp story.txt edit.txt; sed -i 's/mat/rug/' edit.txt",
 		"sed -e 's/cat/fox/' story.txt > first.txt; sed -e 's/cat/fox/g' story.txt > all.txt; grep -v dog story.txt > nodog.txt; head -n 3 story.txt | tail -n 2 > middle.txt; sed 's/mat/rug/' story.txt > edit.txt",
@@ -205,6 +209,16 @@ print("${opts.prefix}${line}\n")' + "'",
 
 # Wrong attempts that must NOT pass every objective.
 const WRONG = {
+	"pipelines-001": [
+		"true",
+		"cut -d' ' -f1 access.log | sort > visitors.txt; cut -d' ' -f1 access.log | sort | uniq -c | sort -rn | head -n 1 | sed 's/^ *[0-9]* //' > busiest.txt; grep ' 404\$' access.log | tee errors.txt; grep ' 200\$' access.log | cut -d' ' -f3 | sort -u > pages.txt; cut -d' ' -f1 access.log | sort -u | xargs -n 1 echo host: > hosts.txt",
+		"cut -d' ' -f1 access.log | sort -u > visitors.txt; cut -d' ' -f1 access.log | sort | uniq -c | sort -rn | head -n 1 > busiest.txt; grep ' 404\$' access.log | tee errors.txt; grep ' 200\$' access.log | cut -d' ' -f3 | sort -u > pages.txt; cut -d' ' -f1 access.log | sort -u | xargs -n 1 echo host: > hosts.txt",
+		"cut -d' ' -f1 access.log | sort -u > visitors.txt; cut -d' ' -f1 access.log | sort | uniq -c | sort -n | head -n 1 | sed 's/^ *[0-9]* //' > busiest.txt; grep ' 404\$' access.log | tee errors.txt; grep ' 200\$' access.log | cut -d' ' -f3 | sort -u > pages.txt; cut -d' ' -f1 access.log | sort -u | xargs -n 1 echo host: > hosts.txt",
+		"cut -d' ' -f1 access.log | sort -u > visitors.txt; cut -d' ' -f1 access.log | sort | uniq -c | sort -rn | head -n 1 | sed 's/^ *[0-9]* //' > busiest.txt; grep 404 access.log | tee errors.txt; grep ' 200\$' access.log | cut -d' ' -f3 | sort -u > pages.txt; cut -d' ' -f1 access.log | sort -u | xargs -n 1 echo host: > hosts.txt",
+		"cut -d' ' -f1 access.log | sort -u > visitors.txt; cut -d' ' -f1 access.log | sort | uniq -c | sort -rn | head -n 1 | sed 's/^ *[0-9]* //' > busiest.txt; grep ' 404\$' access.log | tee errors.txt; grep ' 200\$' access.log | cut -d' ' -f3 > pages.txt; cut -d' ' -f1 access.log | sort -u | xargs -n 1 echo host: > hosts.txt",
+		"cut -d' ' -f1 access.log | sort -u > visitors.txt; cut -d' ' -f1 access.log | sort | uniq -c | sort -rn | head -n 1 | sed 's/^ *[0-9]* //' > busiest.txt; grep ' 404\$' access.log | tee errors.txt; grep ' 200\$' access.log | cut -d' ' -f3 | sort -u > pages.txt; cut -d' ' -f1 access.log | sort -u | xargs echo host: > hosts.txt",
+		"cut -d' ' -f1 access.log | sort -u > visitors.txt; cut -d' ' -f1 access.log | sort | uniq -c | sort -rn | head -n 1 | sed 's/^ *[0-9]* //' > busiest.txt; grep ' 404\$' access.log | tee errors.txt; grep ' 200\$' access.log | cut -d' ' -f2 | sort -u > pages.txt; cut -d' ' -f1 access.log | sort -u | xargs -n 1 echo host: > hosts.txt",
+	],
 	"textools-003": [
 		"true",
 		"sed 's/cat/fox/g' story.txt > first.txt; sed 's/cat/fox/g' story.txt > all.txt; sed '/dog/d' story.txt > nodog.txt; sed -n 2,3p story.txt > middle.txt; cp story.txt edit.txt; sed -i 's/mat/rug/' edit.txt",
