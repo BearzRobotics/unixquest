@@ -27,7 +27,9 @@ pub fn show(body, title) {
 			term.clear()
 			ui.label({width: size.columns, text: title, align: "center", reverse: true})
 		}
-		var page = ui.text({x: 1, y: 1, width: size.columns - 2, height: size.rows - 2, text: styled, styled: true, scroll: top})
+		# At most 80 columns, in the middle of a wider window.
+		var w = math.min(markdown.WIDTH, size.columns - 2)
+		var page = ui.text({x: math.max(1, math.floor((size.columns - w) / 2)), y: 1, width: w, height: size.rows - 2, text: styled, styled: true, scroll: top})
 		top = page.scroll
 		shown = size.rows - 2
 		ui.status("Up/Down PgUp/PgDn scroll   Home/End   q or Esc: back")

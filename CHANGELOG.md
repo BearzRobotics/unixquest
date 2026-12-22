@@ -10,7 +10,9 @@
   With NO_COLOR, TERM=dumb or no terminal the reader shows plain text: the `#`, `**` and
   backtick marks are removed, headings are underlined, code is indented and hard-wrapped
   lines are joined. Lesson text still cannot inject terminal codes (tests/markdown.test.dksh,
-  tests/highlight.test.dksh).
+  tests/highlight.test.dksh). Text is never wider than 80 columns: the reader centres an
+  80-column page in a wider window, and the plain version is wrapped with a hanging indent
+  under list marks. Code blocks and tables are not rewrapped.
 
 ## 0.1.0 - 2026-12-22
 

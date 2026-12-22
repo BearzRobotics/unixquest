@@ -49,3 +49,26 @@ test "wrapped lines of one paragraph or list item are joined; tables, numbers an
 	testing.eq(md.render("one two\nthree\n\n- item a\n  more\n- item b\n1. first\n2. second\n| a | b |\n| c | d |", false),
 		"one two three\n\n  * item a more\n  * item b\n1. first\n2. second\n| a | b |\n| c | d |")
 }
+
+test "plain text is wrapped to 80 columns with a hanging indent; code and tables are left alone" {
+	var long = "- " + text.repeat("word ", 30)
+	var out = text.split(md.render(long, false), "\n")
+	testing.eq(len(out) > 1, true)
+	for (l in out) { testing.eq(len(l) <= md.WIDTH, true) }
+	testing.eq(text.startsWith(out[1], "    word"), true)
+	var code = "```console\n$ " + text.repeat("x", 120) + "\n```"
+	testing.eq(len(md.render(code, false)), 126)
+}
+
+test "no line of any shipped lesson is wider than 80 columns, apart from code and tables" {
+	for (cat in file.list("curriculum")) {
+		if (path.type("curriculum/${cat}") != "dir") { continue }
+		for (id in file.list("curriculum/${cat}")) {
+			var f = "curriculum/${cat}/${id}/lesson.md"
+			if (path.type(f) != "file") { continue }
+			for (l in text.split(md.render(display.block(file.read(f)), false), "\n")) {
+				if (!text.startsWith(l, "    ") && !text.startsWith(l, "|")) { testing.eq(len(l) <= md.WIDTH, true) }
+			}
+		}
+	}
+}

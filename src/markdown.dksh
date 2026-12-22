@@ -15,6 +15,11 @@
 
 import "./highlight" as highlight
 
+# The plain version is wrapped to this many columns (the coloured reader wraps
+# itself, to the same width; see src/pager.dksh).
+pub const WIDTH = 80
+const NOWRAP = "\x01"
+
 const ESC = "\x1b["
 const RESET = "\x1b[0m"
 
@@ -57,6 +62,29 @@ fn inline(line, color) {
 	return out
 }
 
+# Break one line at spaces so no line is longer than `width`. Continuation lines
+# are indented under the text, past any indent and "* " or "1. " mark.
+fn wrapLine(l, width) {
+	if (len(l) <= width) { return [l] }
+	var lead = 0
+	while (lead < len(l) && text.slice(l, lead, 1) == " ") { lead += 1 }
+	var rest = text.slice(l, lead, len(l))
+	var mark = regex('^([*]|[0-9]+[.)]) ').match(rest)
+	var hang = lead + (mark == null ? 0 : len(mark[0]))
+	var pad = text.repeat(" ", hang)
+	var lines = []
+	var cur = text.repeat(" ", lead)
+	var empty = true
+	for (w in text.split(rest, " ")) {
+		if (w == "") { continue }
+		if (empty) { cur = cur + w ; empty = false }
+		else if (len(cur) + 1 + len(w) > width) { list.push(lines, cur) ; cur = pad + w }
+		else { cur = cur + " " + w }
+	}
+	list.push(lines, cur)
+	return lines
+}
+
 # Lesson files are wrapped at about 100 columns; the pager wraps again at the
 # window width, which leaves ragged lines. So the lines of one paragraph (or of
 # one list item) are joined into a single line and the pager wraps it once.
@@ -80,7 +108,7 @@ pub fn render(src, color) {
 		if (inFence) {
 			var fc = fenceClose.match(line)
 			if (fc != null && len(fc[1]) >= fenceLen) { inFence = false ; continue }
-			list.push(out, "    " + (color ? highlight.line(lang, line) : line))
+			list.push(out, NOWRAP + "    " + (color ? highlight.line(lang, line) : line))
 			continue
 		}
 		var fo = fenceOpen.match(line)
@@ -111,5 +139,11 @@ pub fn render(src, color) {
 		else if (plain || text.startsWith(line, " ")) { list.push(out, inline(line, color)) ; open = false }
 		else { prefix = "" ; raw = text.trim(line) ; list.push(out, inline(raw, color)) ; open = true }
 	}
-	return text.join(out, "\n")
+	var done = []
+	for (l in out) {
+		if (text.startsWith(l, NOWRAP)) { list.push(done, text.slice(l, 1, len(l))) }
+		else if (color || text.startsWith(l, "|")) { list.push(done, l) }
+		else { for (w in wrapLine(l, WIDTH - 2)) { list.push(done, w) } }
+	}
+	return text.join(done, "\n")
 }
