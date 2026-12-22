@@ -46,6 +46,10 @@ fn put(body, name) { return "echo '" + body + "' > " + name }
 # Solutions mirror each lesson's solution.md. Alternates prove the check
 # accepts different valid methods.
 const SOLUTIONS = {
+	"textools-003": [
+		"sed 's/cat/fox/' story.txt > first.txt; sed 's/cat/fox/g' story.txt > all.txt; sed '/dog/d' story.txt > nodog.txt; sed -n 2,3p story.txt > middle.txt; cp story.txt edit.txt; sed -i 's/mat/rug/' edit.txt",
+		"sed -e 's/cat/fox/' story.txt > first.txt; sed -e 's/cat/fox/g' story.txt > all.txt; grep -v dog story.txt > nodog.txt; head -n 3 story.txt | tail -n 2 > middle.txt; sed 's/mat/rug/' story.txt > edit.txt",
+	],
 	"bash-001": [
 		putFile("greet.sh", "bash-001/greet.sh") + "chmod 755 greet.sh",
 		putFile("greet.sh", "bash-001/greet.sh") + "chmod a+x greet.sh",
@@ -201,6 +205,16 @@ print("${opts.prefix}${line}\n")' + "'",
 
 # Wrong attempts that must NOT pass every objective.
 const WRONG = {
+	"textools-003": [
+		"true",
+		"sed 's/cat/fox/g' story.txt > first.txt; sed 's/cat/fox/g' story.txt > all.txt; sed '/dog/d' story.txt > nodog.txt; sed -n 2,3p story.txt > middle.txt; cp story.txt edit.txt; sed -i 's/mat/rug/' edit.txt",
+		"sed 's/cat/fox/' story.txt > first.txt; sed 's/cat/fox/' story.txt > all.txt; sed '/dog/d' story.txt > nodog.txt; sed -n 2,3p story.txt > middle.txt; cp story.txt edit.txt; sed -i 's/mat/rug/' edit.txt",
+		"sed 's/cat/fox/' story.txt > first.txt; sed 's/cat/fox/g' story.txt > all.txt; sed '/cat/d' story.txt > nodog.txt; sed -n 2,3p story.txt > middle.txt; cp story.txt edit.txt; sed -i 's/mat/rug/' edit.txt",
+		"sed 's/cat/fox/' story.txt > first.txt; sed 's/cat/fox/g' story.txt > all.txt; sed '/dog/d' story.txt > nodog.txt; sed -n 2p story.txt > middle.txt; cp story.txt edit.txt; sed -i 's/mat/rug/' edit.txt",
+		"sed 's/cat/fox/' story.txt > first.txt; sed 's/cat/fox/g' story.txt > all.txt; sed '/dog/d' story.txt > nodog.txt; sed -n 2,3p story.txt > middle.txt; cp story.txt edit.txt; sed -i 's/mat/rug/' story.txt",
+		"sed 's/cat/fox/' story.txt > first.txt; sed 's/cat/fox/g' story.txt > all.txt; sed '/dog/d' story.txt > nodog.txt; sed -n 2,3p story.txt > middle.txt; sed 's/mat/rug/' story.txt > edit.txt; sed -i 's/cat/dog/' story.txt",
+		"sed 's/cat/fox/' story.txt > first.txt; echo extra >> first.txt; sed 's/cat/fox/g' story.txt > all.txt; sed '/dog/d' story.txt > nodog.txt; sed -n 2,3p story.txt > middle.txt; cp story.txt edit.txt; sed -i 's/mat/rug/' edit.txt",
+	],
 	"bash-001": [
 		"true",
 		putFile("greet.sh", "bash-001/greet.sh"),

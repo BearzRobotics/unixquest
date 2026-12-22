@@ -1,0 +1,53 @@
+schema_version = 1
+
+[lesson]
+id = "textools-003"
+title = "Find and replace with sed"
+category = "text"
+revision = 1
+difficulty = 3
+xp = 125
+estimated_minutes = 30
+shells = ["bash", "dksh"]
+prerequisites = ["textools-001"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+
+[[fixtures]]
+source = "story.txt"
+path = "story.txt"
+mode = "0644"
+
+[[objectives]]
+id = "first-only"
+description = "Save story.txt with the first cat on every line changed to fox in first.txt."
+check = { type = "file_contents", path = "first.txt", text = "The fox sat on the mat.\nThe fox saw a cat.\nA dog saw the fox.\n" }
+
+[[objectives]]
+id = "every-one"
+description = "Save story.txt with every cat changed to fox in all.txt."
+check = { type = "file_contents", path = "all.txt", text = "The fox sat on the mat.\nThe fox saw a fox.\nA dog saw the fox.\n" }
+
+[[objectives]]
+id = "no-dog"
+description = "Save story.txt without any line that mentions a dog in nodog.txt."
+check = { type = "file_contents", path = "nodog.txt", text = "The cat sat on the mat.\nThe cat saw a cat.\n" }
+
+[[objectives]]
+id = "middle"
+description = "Save only lines 2 and 3 of story.txt in middle.txt."
+check = { type = "file_contents", path = "middle.txt", text = "The cat saw a cat.\nA dog saw the cat.\n" }
+
+[[objectives]]
+id = "edit-copy"
+description = "Make a copy of story.txt called edit.txt and change mat to rug inside edit.txt, in place."
+check = { type = "file_contents", path = "edit.txt", text = "The cat sat on the rug.\nThe cat saw a cat.\nA dog saw the cat.\n" }
+
+[[objectives]]
+id = "original-untouched"
+description = "story.txt itself must still be the original."
+check = { type = "file_contents", path = "story.txt", text = "The cat sat on the mat.\nThe cat saw a cat.\nA dog saw the cat.\n" }
