@@ -33,7 +33,7 @@ test "unknown top-level, section and check fields are rejected" {
 }
 
 test "wrong schema version" {
-	for (bad in [0, 4, -1, "1", "2", "3", 2.0, true, null]) {
+	for (bad in [0, 5, -1, "1", "2", "3", "4", 2.0, true, null]) {
 		var m = good()
 		m.schema_version = bad
 		assert(hasError(content.validateManifest(m), "schema_version"), "${json.stringify(bad)} should be refused")
@@ -456,4 +456,47 @@ test "script_run cases are bounded data" {
 	}
 	var edge = runCheck([{args: ["1", "2", "3", "4", "5", "6", "7", "8"], stdin: text.repeat("x", 4096), stdout: text.repeat("y", 4096), status: 255, timeout_seconds: 30, stderr_empty: true}])
 	testing.eq(content.validateManifest(withCheck(v3(), edge)), [])
+}
+
+# ---- schema 4: script_tests -----------------------------------------------------
+
+const TESTING = "${sys.scriptDir()}/../curriculum/scripting/dksh-009"
+
+test "dksh-009 loads, and the loader attaches the hidden reference and broken versions" {
+	var r = content.loadLesson(TESTING)
+	assert(r.ok, "${r.errors}")
+	var c = r.lesson.objectives[1].check
+	assert(c.type == "script_tests" && text.contains(c.reference_text, "pub fn average"), "reference text missing")
+	assert(len(c.mutants) == 4)
+	for (mu in c.mutants) { assert(text.contains(mu.text, "pub fn") && mu.text != c.reference_text, "mutant ${mu.source}") }
+}
+
+test "script_tests needs schema 4, dksh only, distinct files, and a short hint for every broken version" {
+	var m = toml.load("${TESTING}/lesson.toml")
+	m.schema_version = 3
+	assert(hasError(content.validateManifest(m), "needs schema_version = 4"))
+	m = toml.load("${TESTING}/lesson.toml")
+	m.lesson.shells = ["bash"]
+	assert(hasError(content.validateManifest(m), "dksh"))
+	m = toml.load("${TESTING}/lesson.toml")
+	m.objectives[1].check.module = "test_stats.dksh"
+	assert(hasError(content.validateManifest(m), "different files"))
+	m = toml.load("${TESTING}/lesson.toml")
+	m.objectives[1].check.mutants[0].hint = ""
+	m.objectives[1].check.mutants[1] = {source: "../x"}
+	var e = content.validateManifest(m)
+	assert(hasError(e, "mutants[0].hint") && hasError(e, "mutants[1]"), "${e}")
+	m = toml.load("${TESTING}/lesson.toml")
+	m.objectives[1].check.mutants = []
+	assert(hasError(content.validateManifest(m), "mutants"))
+	m = toml.load("${TESTING}/lesson.toml")
+	m.objectives[1].check.extra = 1
+	assert(hasError(content.validateManifest(m), "unknown field `extra`"))
+}
+
+test "a missing broken-version file makes the lesson fail to load, and nothing outside hidden/ is read" {
+	var dir = path.join(file.tempDir(), "l")
+	sh -c 'cp -r "$1" "$2" && rm "$2/hidden/last.dksh"' sh ${TESTING} ${dir}
+	var r = content.loadLesson(dir)
+	assert(!r.ok && hasError(r.errors, "last.dksh"), "${r.errors}")
 }

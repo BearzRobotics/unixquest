@@ -1,0 +1,13 @@
+pub fn average(nums) {
+	var total = 0
+	for (n in nums) { total += n }
+	return total / len(nums)
+}
+
+pub fn biggest(nums) {
+	var best = nums[0]
+	for (n in nums) {
+		if (n > best) { best = n }
+	}
+	return best
+}

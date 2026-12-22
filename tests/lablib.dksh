@@ -32,7 +32,7 @@ pub fn runInLab(shell, script, ws) {
 # is meant to, written separately from src/bwrap.dksh. A private copy of the
 # workspace is used so cases cannot affect each other. Returns {out, err, status}
 # with status 124 for a timeout.
-pub fn runScript(shell, rel, args, stdin, ws, secs = 5, syntaxOnly = false) {
+pub fn runScript(shell, rel, args, stdin, ws, secs = 5, syntaxOnly = false, testMode = false) {
 	var copy = file.tempDir()
 	sh -c 'cp -a "$1"/. "$2"/' sh ${ws} ${copy}
 	var opts = ["--unshare-all", "--die-with-parent", "--new-session",
@@ -42,6 +42,7 @@ pub fn runScript(shell, rel, args, stdin, ws, secs = 5, syntaxOnly = false) {
 		"--setenv", "HOME", "/tmp", "--ro-bind", sys.exe(), "/dksh"] + bw.toolLinkArgs() + ["--"]
 	var interp = shell == "dksh" ? ["/dksh"] : ["/usr/bin/bash", "--norc", "--noprofile"]
 	var cmd = syntaxOnly ? interp + ["-n", "./${rel}"] : interp + ["./${rel}"] + args
+	if (testMode) { cmd = interp + ["--test", "./${rel}"] }
 	var io = file.tempDir()
 	var inFile = path.join(io, "in")
 	var outFile = path.join(io, "out")

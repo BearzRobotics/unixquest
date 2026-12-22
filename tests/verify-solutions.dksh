@@ -38,6 +38,9 @@ fn mutated(rel, from, to) {
 	}
 	return text.replace(b, from, to)
 }
+# For dksh labs: dksh has no heredocs, so use a here-string (the text must hold no single quote).
+fn putFileD(name, rel) { return "cat > " + name + " <<< '" + solutionText(rel) + "'\n" }
+fn putMutD(name, rel, from, to) { return "cat > " + name + " <<< '" + mutated(rel, from, to) + "'\n" }
 fn putMut(name, rel, from, to) { return "cat > " + name + " <<'DONE'\n" + mutated(rel, from, to) + "DONE\n" }
 
 # A command that writes `body` (single-quoted, so nothing is expanded) to a file.
@@ -46,6 +49,9 @@ fn put(body, name) { return "echo '" + body + "' > " + name }
 # Solutions mirror each lesson's solution.md. Alternates prove the check
 # accepts different valid methods.
 const SOLUTIONS = {
+	"dksh-009": [
+		putFileD("test_stats.dksh", "dksh-009/test_stats.dksh"),
+	],
 	"textools-004": [
 		"awk -F, 'NR>1 { s += \$3 } END { print s }' sales.csv > total.txt; awk -F, 'NR>1 && \$3 >= 10 { print \$1 }' sales.csv > big.txt; awk -F, 'NR>1 { print \$1 \": \" \$3 }' sales.csv > labels.txt; awk -F, '\$2 == \"apples\" { n++ } END { print n + 0 }' sales.csv > apples.txt; awk -F, 'NR>1 { t[\$2] += \$3 } END { for (k in t) print k, t[k] }' sales.csv | sort > items.txt",
 		"awk -F, 'NR>1 { s += \$3 } END { print s }' sales.csv > total.txt; awk -F, 'NR>1 && \$3 >= 10 { print \$1 }' sales.csv > big.txt; tail -n +2 sales.csv | awk -F, '{ print \$1 \": \" \$3 }' > labels.txt; grep -c apples sales.csv > apples.txt; tail -n +2 sales.csv | cut -d, -f2,3 | tr , ' ' | sort | awk '{ t[\$1] += \$2 } END { for (k in t) print k, t[k] }' | sort > items.txt",
@@ -220,6 +226,14 @@ print("${opts.prefix}${line}\n")' + "'",
 
 # Wrong attempts that must NOT pass every objective.
 const WRONG = {
+	"dksh-009": [
+		"true",
+		"printf 'import \"./stats\" as stats\\ntest \"x\" { assert(stats.average([2, 4]) == 3) }\\n' > test_stats.dksh",
+		putMutD("test_stats.dksh", "dksh-009/test_stats.dksh", "assert(stats.average([]) == 0)", "assert(true)"),
+		putMutD("test_stats.dksh", "dksh-009/test_stats.dksh", "assert(stats.biggest([-5, -2, -9]) == -2)", "assert(true)"),
+		putMutD("test_stats.dksh", "dksh-009/test_stats.dksh", "assert(stats.average([2, 4]) == 3)", "assert(true)"),
+		putFileD("test_stats.dksh", "dksh-009/test_sorted.dksh"),
+	],
 	"textools-004": [
 		"true",
 		"awk -F, 'NR>1 { s += \$3 } END { print s }' sales.csv > total.txt; awk -F, '\$3 >= 10 { print \$1 }' sales.csv > big.txt; awk -F, 'NR>1 { print \$1 \": \" \$3 }' sales.csv > labels.txt; awk -F, '\$2 == \"apples\" { n++ } END { print n + 0 }' sales.csv > apples.txt; awk -F, 'NR>1 { t[\$2] += \$3 } END { for (k in t) print k, t[k] }' sales.csv | sort > items.txt",
@@ -625,6 +639,23 @@ fn evalCheck(c, ws) {
 		for (k in c.cases) {
 			var r = lab.runScript(c.shell, c.path, k["args"] orelse [], k["stdin"] orelse "", ws, k["timeout_seconds"] orelse 5)
 			if (r.status != k.status || r.out != k.stdout) { return "fail" }
+		}
+		return "pass"
+	}
+	# Schema 4: the learner's tests must pass the reference module and fail each broken one.
+	if (c.type == "script_tests") {
+		if (st == null || st.type != "file") { return "fail" }
+		var versions = [c.reference_text]
+		for (mu in c.mutants) { list.push(versions, mu.text) }
+		var i = 0
+		for (v in versions) {
+			var copy = file.tempDir()
+			sh -c 'cp -a "$1"/. "$2"/' sh ${ws} ${copy}
+			file.write(path.join(copy, c.module), v)
+			var r = lab.runScript("dksh", c.path, [], "", copy, 10, false, true)
+			if (i == 0 && r.status != 0) { return "fail" }
+			if (i > 0 && r.status != 1) { return "fail" }
+			i += 1
 		}
 		return "pass"
 	}

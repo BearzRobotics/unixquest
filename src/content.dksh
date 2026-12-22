@@ -25,9 +25,16 @@ const CHECKS = {
 	# schema_version 3 only (docs/SCRIPT-VALIDATION-PROPOSAL.md)
 	script_syntax:  ["type", "path", "shell"],
 	script_run:     ["type", "path", "shell", "cases"],
+	# schema_version 4 only: the learner's own tests must pass the reference module
+	# and fail every deliberately broken one (docs/SCRIPT-VALIDATION-PROPOSAL.md)
+	script_tests:   ["type", "path", "shell", "module", "reference", "mutants"],
 }
 const V2_CHECKS = ["dir_exists", "dir_mode", "file_absent", "symlink_target"]
 const V3_CHECKS = ["script_syntax", "script_run"]
+const V4_CHECKS = ["script_tests"]
+const MAX_MUTANTS = 6
+const MAX_MUTANT_BYTES = 16384
+const MAX_MUTANT_HINT = 200
 const MAX_CASES = 8
 const MAX_CASE_ARGS = 8
 const MAX_CASE_ARG_LEN = 256
@@ -111,6 +118,32 @@ fn checkCase(k, where, errs) {
 	if (list.contains(keysOf(k), "stderr_empty") && type(k.stderr_empty) != "bool") { list.push(errs, "${where}.stderr_empty: must be true or false") }
 }
 
+# A script_tests check (schema 4): data only. `module` is the file the learner's
+# tests import; `reference` and each mutant `source` are files under the lesson's
+# hidden/ folder that the judge writes over `module`. They never enter the lab.
+fn checkScriptTests(c, where, errs, shells) {
+	var w = "${where}.check"
+	if (list.contains(keysOf(c), "shell") && c.shell != "dksh") { list.push(errs, "${w}.shell: only dksh has a test runner (dksh --test)") }
+	else if (list.contains(keysOf(c), "shell") && shells != ["dksh"]) { list.push(errs, "${w}.shell: the lesson's shells must be exactly [\"dksh\"]") }
+	if (list.contains(keysOf(c), "module")) { checkPath(c.module, "${w}.module", errs) }
+	if (list.contains(keysOf(c), "path") && list.contains(keysOf(c), "module") && c.path == c.module) { list.push(errs, "${w}.path: the tests and the module under test must be different files") }
+	if (list.contains(keysOf(c), "reference")) { checkPath(c.reference, "${w}.reference", errs) }
+	var ms = c["mutants"] orelse null
+	if (ms == null) { return }
+	if (type(ms) != "array" || len(ms) == 0 || len(ms) > MAX_MUTANTS) { list.push(errs, "${w}.mutants: must be 1 to ${MAX_MUTANTS} tables") ; return }
+	var n = 0
+	for (mu in ms) {
+		var mw = "${w}.mutants[${n}]"
+		n += 1
+		if (type(mu) != "map") { list.push(errs, "${mw}: must be a table") ; continue }
+		checkKeys(mu, ["source", "hint"], ["source", "hint"], mw, errs)
+		if (list.contains(keysOf(mu), "source")) { checkPath(mu.source, "${mw}.source", errs) }
+		if (list.contains(keysOf(mu), "hint") && (type(mu.hint) != "string" || mu.hint == "" || len(mu.hint) > MAX_MUTANT_HINT)) {
+			list.push(errs, "${mw}.hint: must be a short text of at most ${MAX_MUTANT_HINT} bytes that describes the bug without showing the code")
+		}
+	}
+}
+
 fn checkObjective(o, i, ids, errs, version, shells) {
 	var where = "objectives[${i}]"
 	if (type(o) != "map") { list.push(errs, "${where}: must be a table") ; return }
@@ -137,7 +170,12 @@ fn checkObjective(o, i, ids, errs, version, shells) {
 		list.push(errs, "${where}.check.type: `${ty}` needs schema_version = 3")
 		return
 	}
-	checkKeys(c, CHECKS[ty], ty == "script_run" ? CHECKS[ty] : CHECKS[ty], "${where}.check", errs)
+	if (list.contains(V4_CHECKS, ty) && version < 4) {
+		list.push(errs, "${where}.check.type: `${ty}` needs schema_version = 4")
+		return
+	}
+	checkKeys(c, CHECKS[ty], CHECKS[ty], "${where}.check", errs)
+	if (ty == "script_tests") { checkScriptTests(c, where, errs, shells) }
 	if (list.contains(V3_CHECKS, ty)) {
 		# Bash and DKSH are different languages: a scripting lesson teaches exactly one.
 		var sh = c["shell"] orelse null
@@ -224,8 +262,8 @@ pub fn validateManifest(m) {
 	if (type(m) != "map") { return ["manifest: must be a table"] }
 	checkKeys(m, ["schema_version", "lesson", "environment", "fixtures", "directories", "objectives"],
 		["schema_version", "lesson", "environment", "objectives"], "manifest", errs)
-	if (list.contains(keysOf(m), "schema_version") && (type(m.schema_version) != "int" || (m.schema_version < 1 || m.schema_version > 3))) {
-		list.push(errs, "schema_version: unsupported, must be 1, 2 or 3")
+	if (list.contains(keysOf(m), "schema_version") && (type(m.schema_version) != "int" || (m.schema_version < 1 || m.schema_version > 4))) {
+		list.push(errs, "schema_version: unsupported, must be 1, 2, 3 or 4")
 		return errs
 	}
 	var version = m["schema_version"] orelse 1
@@ -356,7 +394,30 @@ pub fn loadLesson(dir) {
 			i += 1
 		}
 	}
+	if (len(errs) == 0) { attachHidden(dir, m, errs) }
 	return {ok: len(errs) == 0, errors: errs, lesson: len(errs) == 0 ? m : null}
+}
+
+# For script_tests checks: read the reference module and the broken versions from
+# hidden/ and store their text in the check (`reference_text`, `mutants[i].text`).
+# They are lesson data only; nothing here is run, and none of it enters the lab.
+fn attachHidden(dir, m, errs) {
+	var i = 0
+	for (o in m.objectives) {
+		var c = o.check
+		if (c.type == "script_tests") {
+			var where = "objectives[${i}].check"
+			var r = readBounded(path.join(dir, "hidden", c.reference), MAX_MUTANT_BYTES)
+			if (r.error != null) { list.push(errs, "${where}.reference: ${r.error}") } else { c["reference_text"] = r.text }
+			var j = 0
+			for (mu in c.mutants) {
+				var t = readBounded(path.join(dir, "hidden", mu.source), MAX_MUTANT_BYTES)
+				if (t.error != null) { list.push(errs, "${where}.mutants[${j}].source: ${t.error}") } else { mu["text"] = t.text }
+				j += 1
+			}
+		}
+		i += 1
+	}
 }
 
 # Validate a set of loaded manifests: duplicate ids, unknown or cyclic

@@ -1,0 +1,38 @@
+schema_version = 4
+
+[lesson]
+id = "dksh-009"
+title = "Testing your code with dksh --test"
+category = "scripting"
+revision = 1
+difficulty = 3
+xp = 200
+estimated_minutes = 40
+shells = ["dksh"]
+prerequisites = ["dksh-006", "dksh-008"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+
+[[fixtures]]
+source = "stats.dksh"
+path = "stats.dksh"
+mode = "0644"
+
+[[objectives]]
+id = "syntax-ok"
+description = "test_stats.dksh exists and has no syntax errors."
+check = { type = "script_syntax", path = "test_stats.dksh", shell = "dksh" }
+
+[[objectives]]
+id = "catches-bugs"
+description = "Your tests in test_stats.dksh pass on the correct stats.dksh and fail on every deliberately broken version of it."
+check = { type = "script_tests", path = "test_stats.dksh", shell = "dksh", module = "stats.dksh", reference = "reference.dksh", mutants = [
+  { source = "empty.dksh", hint = "a version that does not handle a list with nothing in it" },
+  { source = "divisor.dksh", hint = "a version whose average divides by the wrong number" },
+  { source = "negatives.dksh", hint = "a version of biggest that goes wrong when every number is negative" },
+  { source = "last.dksh", hint = "a version of biggest that only looks at the end of the list" },
+] }

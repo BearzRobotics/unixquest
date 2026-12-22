@@ -52,6 +52,7 @@ Each objective contains unique id (slug), description (text), and check
 
 | script_syntax | 3 | path, shell | a regular file that `bash -n` or `dksh -n` accepts, run in a throwaway sandbox. Nothing is executed |
 | script_run | 3 | path, shell, cases | the learner's script is run once per case in a fresh sandbox and every case matches (see below) |
+| script_tests | 4 | path, shell, module, reference, mutants | the learner's own `test` blocks pass on the lesson's correct module and fail on every deliberately broken version (see "Schema 4" below) |
 
 Unknown checks are rejected. Paths are workspace-relative. No raw commands,
 regex engines, shell evaluation, host selectors or dynamic expressions.
@@ -139,3 +140,30 @@ are rejected, `schema_version` is 1, path ids are unique slugs, every lesson
 named exists, no lesson appears twice, and every lesson appears somewhere.
 A broken index is reported and the menu falls back to categories. Prerequisites
 in each `lesson.toml` still decide what "Continue" offers.
+
+## Schema 4: checking the learner's own tests (`script_tests`)
+
+Status: implemented (used by dksh-009). `schema_version = 4` is needed. Only DKSH has a
+built-in test runner (`dksh --test`), so the lesson must list `shells = ["dksh"]` and the
+check `shell = "dksh"`.
+
+```toml
+check = { type = "script_tests", path = "test_stats.dksh", shell = "dksh",
+          module = "stats.dksh", reference = "reference.dksh", mutants = [
+  { source = "empty.dksh", hint = "a version that does not handle a list with nothing in it" },
+] }
+```
+
+- `path`: the learner's test file, in the lab.
+- `module`: the file the learner's tests import (a fixture the learner can read).
+- `reference`, `mutants[].source`: files under the lesson's `hidden/` folder (not `fixtures/`,
+  so they are never copied into the lab). `reference` is the correct module; each mutant is the
+  module with one bug. Each is at most 16 KiB of UTF-8 text; 1 to 6 mutants.
+- `mutants[].hint`: one short sentence (at most 200 bytes) shown when a learner's tests miss that
+  bug. It describes the bug in words and never shows the broken code.
+
+How it is judged: the judge writes `reference` over `module` in a throwaway copy of the workspace
+and runs `dksh --test path`. It must exit 0 and report at least one passed test. Then each mutant
+is written over `module` and the tests must exit 1 (a test failed). A syntax error (status 2), an
+endless loop or a pass on any mutant fails the objective. The learner's own copy of `module` is
+never used.

@@ -16,10 +16,20 @@ const ROOT = "${sys.scriptDir()}/../curriculum"
 fn parseBlocks(p) {
 	var items = []
 	var inBlock = false
+	var inText = false
+	var textBlock = []
 	var cur = null
 	for (line in file.lines(p)) {
-		if (!inBlock) {
+		if (inText) {
+			# A ```text block that starts with `cat > ` is a file-creating command, run as written
+			# (it prints nothing). Other text blocks are output or prose and are not run.
+			if (line == "```") {
+				inText = false
+				if (len(textBlock) > 0 && text.startsWith(textBlock[0], "cat > ")) { list.push(items, {cmd: text.join(textBlock, "\n"), expected: ""}) }
+			} else { list.push(textBlock, line) }
+		} else if (!inBlock) {
 			if (line == "```console") { inBlock = true ; cur = null }
+			else if (line == "```text") { inText = true ; textBlock = [] }
 		} else if (line == "```") {
 			inBlock = false
 		} else if (text.startsWith(line, "$ ")) {

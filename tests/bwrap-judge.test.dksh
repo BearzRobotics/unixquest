@@ -197,3 +197,45 @@ test "runaway output is held to the file size limit on the host disk, not just f
 		assert(size <= 1048576, "the host file grew to ${size} bytes")
 	})
 }
+
+# ---- test mode (schema 4): dksh --test with files written over the copy ----------
+
+test "test mode runs dksh --test and reports its exit status; the overlay replaces the learner's own file" {
+	runIf(fn() {
+		var good = 'pub fn two() { return 2 }~'
+		var bad = 'pub fn two() { return 3 }~'
+		var w = world({"t.dksh": 'import "./m" as m~test "two" { assert(m.two() == 2) }~', "m.dksh": bad})
+		var ask = fn(text) { return w.b.judge(w.lab, {mode: "test", shell: "dksh", path: "t.dksh", overlay: [{path: "m.dksh", text: S(text)}]}) }
+		var r = ask(good)
+		assert(r.status == "ok" && r.data.code == 0 && text.contains(r.data.stdout, "1 passed, 0 failed"), json.stringify(r))
+		r = ask(bad)
+		assert(r.status == "ok" && r.data.code == 1 && text.contains(r.data.stdout, "0 passed, 1 failed"), json.stringify(r))
+		# the learner's own m.dksh (the bad one) never counted, and the workspace is untouched
+		assert(file.read(path.join(w.work, "m.dksh")) == S(bad))
+	})
+}
+
+test "test mode: a learner's link in place of the module cannot hide the overlay, and a syntax error is status 2" {
+	runIf(fn() {
+		var w = world({"t.dksh": 'import "./m" as m~test "two" { assert(m.two() == 2) }~', "u.dksh": 'test "x" { ~'})
+		sh -c 'ln -s /dev/null "$1"/m.dksh' sh ${w.work}
+		var r = w.b.judge(w.lab, {mode: "test", shell: "dksh", path: "t.dksh", overlay: [{path: "m.dksh", text: "pub fn two() { return 2 }\n"}]})
+		assert(r.status == "ok" && r.data.code == 0, json.stringify(r))
+		var s = w.b.judge(w.lab, {mode: "test", shell: "dksh", path: "u.dksh"})
+		assert(s.status == "ok" && s.data.code == 2, json.stringify(s))
+	})
+}
+
+test "test mode refuses bad requests: bash, unsafe overlay paths, overlays in other modes, too many or too large files" {
+	runIf(fn() {
+		var w = world({"t.dksh": 'test "x" { assert(true) }~'})
+		var bad = fn(req) { var r = w.b.judge(w.lab, req) ; return r.status == "invalid" }
+		assert(bad({mode: "test", shell: "bash", path: "t.dksh"}))
+		assert(bad({mode: "test", shell: "dksh", path: "t.dksh", overlay: [{path: "../x", text: "a"}]}))
+		assert(bad({mode: "test", shell: "dksh", path: "t.dksh", overlay: [{path: "/abs", text: "a"}]}))
+		assert(bad({mode: "run", shell: "dksh", path: "t.dksh", overlay: [{path: "m.dksh", text: "a"}]}))
+		assert(bad({mode: "test", shell: "dksh", path: "t.dksh", overlay: [{path: "a", text: "a"}, {path: "b", text: "b"}, {path: "c", text: "c"}]}))
+		assert(bad({mode: "test", shell: "dksh", path: "t.dksh", overlay: [{path: "a", text: text.repeat("x", 20000)}]}))
+		assert(bad({mode: "test", shell: "dksh", path: "t.dksh", overlay: [{path: "a"}]}))
+	})
+}

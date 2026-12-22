@@ -1,0 +1,73 @@
+# Schema 4 check (script_tests) against the FAKE backend. The fake "runs" the tests
+# by looking at which module text the validator wrote over the learner's module.
+# The real sandbox side is in tests/bwrap-judge.test.dksh.
+import "../src/validator" as validator
+import "../src/backend" as backend
+
+fn world() {
+	var b = backend.FakeBackend()
+	var lab = b.create({network: false, root: false}).lab
+	b.setup(lab, [{path: "test_m.dksh", mode: "0644", content: "x"}])
+	return {b: b, lab: lab}
+}
+
+fn check() {
+	return {type: "script_tests", path: "test_m.dksh", shell: "dksh", module: "m.dksh", reference: "r", reference_text: "GOOD",
+		mutants: [{source: "a", hint: "a version with bug A", text: "BUG-A"}, {source: "b", hint: "a version with bug B", text: "BUG-B"}]}
+}
+
+fn run(w) { return validator.checkObjective(w.b, w.lab, {id: "o", description: "d", check: check()}) }
+
+# `catches`: the module texts the learner's tests can tell from GOOD.
+fn tests(w, catches, noTests = false) {
+	w.b.simScript("test_m.dksh", fn(req) {
+		var t = req.overlay[0].text
+		if (t == "GOOD") { return {code: 0, stdout: noTests ? "0 passed, 0 failed\n" : "2 passed, 0 failed\n"} }
+		return list.contains(catches, t) ? {code: 1, stdout: "0 passed, 1 failed\n"} : {code: 0, stdout: "2 passed, 0 failed\n"}
+	})
+}
+
+test "tests that pass the reference and catch every broken version pass" {
+	var w = world()
+	tests(w, ["BUG-A", "BUG-B"])
+	var r = run(w)
+	assert(r.status == "pass" && text.contains(r.detail, "all 2 broken versions"), json.stringify(r))
+	assert(len(w.b.judged) == 3 && w.b.judged[0].mode == "test" && w.b.judged[0].shell == "dksh" && w.b.judged[0].overlay[0].path == "m.dksh")
+}
+
+test "a broken version that gets through is named by the lesson's hint, never by its code" {
+	var w = world()
+	tests(w, ["BUG-A"])
+	var r = run(w)
+	assert(r.status == "fail" && text.contains(r.detail, "broken version 2 of 2") && text.contains(r.detail, "a version with bug B"), json.stringify(r))
+	assert(!text.contains(r.detail, "BUG-B"))
+}
+
+test "no tests, failing tests, a syntax error and an endless loop each fail with a clear message" {
+	var w = world()
+	tests(w, ["BUG-A", "BUG-B"], true)
+	var r = run(w)
+	assert(r.status == "fail" && text.contains(r.detail, "contains no tests"), json.stringify(r))
+	w.b.simScript("test_m.dksh", fn(req) { return {code: 1, stdout: "FAIL x\n"} })
+	r = run(w)
+	assert(r.status == "fail" && text.contains(r.detail, "fail even on the correct"), json.stringify(r))
+	w.b.simScript("test_m.dksh", fn(req) { return {code: 2, stderr: "error: unclosed '{'\n"} })
+	r = run(w)
+	assert(r.status == "fail" && text.contains(r.detail, "could not run"), json.stringify(r))
+	w.b.simScript("test_m.dksh", fn(req) { return {code: null, timedOut: true} })
+	r = run(w)
+	assert(r.status == "fail" && text.contains(r.detail, "10 seconds"), json.stringify(r))
+}
+
+test "a missing test file fails, and a broken sandbox is an error, never a pass" {
+	var w = world()
+	w.b.setup(w.lab, [])
+	var c = check()
+	c.path = "absent.dksh"
+	var r = validator.checkObjective(w.b, w.lab, {id: "o", description: "d", check: c})
+	assert(r.status == "fail" && text.contains(r.detail, "does not exist"), json.stringify(r))
+	var w2 = world()
+	w2.b.breakNext("judge")
+	r = run(w2)
+	assert(r.status == "error", json.stringify(r))
+}

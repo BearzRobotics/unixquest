@@ -1,0 +1,17 @@
+import "./stats" as stats
+
+test "average of two numbers" {
+	assert(stats.average([2, 4]) == 3)
+}
+
+test "average of nothing is zero" {
+	assert(stats.average([]) == 0)
+}
+
+test "biggest of a list" {
+	assert(stats.biggest([1, 2, 3]) == 3)
+}
+
+test "biggest of negative numbers" {
+	assert(stats.biggest([-9, -5, -2]) == -2)
+}

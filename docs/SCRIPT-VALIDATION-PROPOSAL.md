@@ -148,10 +148,12 @@ Implementation status (2026-12-21): the backend `judge` operation, schema 3
 list of a case is not implemented; the first lesson, dksh-001, exists. Work order was: backend `judge` operation and limits, the two checks, hostile-script
 tests, then the first scripting lessons (DKSH track first).
 
-## Open question: a lesson on testing (dksh-009, not built)
+## A lesson on testing (dksh-009): option 1 chosen and built
 
-Status: **proposed; needs a decision before anything is built.** The id `dksh-009` is
-kept free for it.
+Status: **decided 2026-12-21 (the user left the choice to the implementer; option 1 was
+recommended) and implemented**: schema 4 `script_tests`, judge mode `test` with `overlay`,
+lesson dksh-009. See docs/LESSON-FORMAT.md ("Schema 4") and docs/BACKEND-CONTRACT.md. The
+text below is the original analysis.
 
 The planned lesson would teach `dksh --test`: a file of `test "name" { ... }` blocks
 that checks a script's functions. The difficulty is validation. The judge runs a

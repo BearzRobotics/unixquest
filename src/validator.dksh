@@ -123,8 +123,41 @@ fn checkV3(backend, lab, o) {
 	return one(o.id, o.description, "pass", "${c.path} behaved as expected${len(c.cases) > 1 ? " in all ${len(c.cases)} cases" : ""}")
 }
 
+# Schema 4: the learner's test file is run with `dksh --test` against the lesson's
+# reference module (it must pass, with at least one test) and against each broken
+# version (it must fail by test failure, exit status 1). The broken versions are
+# never shown in the lab; feedback uses only the lesson's one-line hints.
+fn checkV4(backend, lab, o) {
+	var c = o.check
+	var s = stat(backend, lab, c.path)
+	if (!s.ok) { return one(o.id, o.description, "error", "could not inspect ${c.path}: ${s.why}") }
+	if (s.data.kind == "none") { return one(o.id, o.description, "fail", "${c.path} does not exist") }
+	if (s.data.kind != "file") { return one(o.id, o.description, "fail", "${c.path} is ${kindWord(s.data.kind)}, not a regular file") }
+	var run = fn(moduleText) {
+		return backend.judge(lab, {mode: "test", shell: "dksh", path: c.path, timeout_seconds: 10,
+			overlay: [{path: c.module, text: moduleText}]})
+	}
+	var base = run(c.reference_text)
+	if (base.status != "ok") { return one(o.id, o.description, "error", "could not run ${c.path}: ${judgeProblem(base)}") }
+	var d = base.data
+	if (d.timedOut) { return one(o.id, o.description, "fail", "your tests did not finish within 10 seconds (an endless loop?)") }
+	if (d.code == 2) { return one(o.id, o.description, "fail", "${c.path} has an error and could not run${d.stderr != "" ? ": " + safeText(d.stderr) : ""}") }
+	if (d.code != 0) { return one(o.id, o.description, "fail", "your tests fail even on the correct ${c.module}: ${safeText(d.stdout + d.stderr)}") }
+	if (!regex('(^|\n)[1-9][0-9]* passed, 0 failed').test(d.stdout)) { return one(o.id, o.description, "fail", "${c.path} contains no tests: write at least one test \"name\" { ... } block") }
+	var n = 0
+	for (mu in c.mutants) {
+		n += 1
+		var r = run(mu.text)
+		if (r.status != "ok") { return one(o.id, o.description, "error", "could not run ${c.path}: ${judgeProblem(r)}") }
+		if (r.data.code == 1 && !r.data.timedOut) { continue }
+		return one(o.id, o.description, "fail", "your tests pass on a broken version of ${c.module} (broken version ${n} of ${len(c.mutants)}: ${mu.hint}); add a test that fails on it but passes on the correct one")
+	}
+	return one(o.id, o.description, "pass", "${c.path} passes on the correct ${c.module} and catches all ${len(c.mutants)} broken versions")
+}
+
 pub fn checkObjective(backend, lab, o) {
 	var c = o.check
+	if (c.type == "script_tests") { return checkV4(backend, lab, o) }
 	if (list.contains(["script_syntax", "script_run"], c.type)) { return checkV3(backend, lab, o) }
 	if (list.contains(["dir_exists", "dir_mode", "file_absent", "symlink_target"], c.type)) { return checkV2(backend, lab, o) }
 	if (!list.contains(["file_exists", "file_mode", "file_contents"], c.type)) { return one(o.id, o.description, "error", "unknown check type") }

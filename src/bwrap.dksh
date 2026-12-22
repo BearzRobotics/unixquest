@@ -17,6 +17,8 @@ import "./content" as content
 
 const MIN_VERSION = [0, 8, 0]
 const SANDBOX_PATH = "/usr/bin:/bin"
+const JUDGE_MAX_OVERLAY = 2
+const JUDGE_MAX_OVERLAY_BYTES = 16384
 const TUNNEL_FALLBACK = '^(sit|tunl|ip6tnl|ip6gre|gre|gretap|ip6gretap|erspan|ip_vti|ip6_vti)[0-9]*$'
 
 # "bubblewrap 0.11.1" -> [0, 11, 1], or null.
@@ -620,8 +622,15 @@ pub class BwrapBackend {
 		var argList = request["args"] orelse []
 		var stdin = request["stdin"] orelse ""
 		var secs = request["timeout_seconds"] orelse JUDGE_DEFAULT_SECONDS
-		if (mode != "run" && mode != "syntax") { return bad("unknown judge mode") }
+		if (mode != "run" && mode != "syntax" && mode != "test") { return bad("unknown judge mode") }
+		var overlay = request["overlay"] orelse []
+		if (type(overlay) != "array" || len(overlay) > JUDGE_MAX_OVERLAY || (mode != "test" && len(overlay) > 0)) { return bad("a bad overlay") }
+		for (f in overlay) {
+			if (type(f) != "map" || !content.safeRelPath(f["path"] orelse null) || type(f["text"] orelse null) != "string"
+				|| len(f.text) > JUDGE_MAX_OVERLAY_BYTES || !text.isUtf8(f.text) || text.contains(f.text, "\0")) { return bad("a bad overlay file") }
+		}
 		if (shell != "bash" && shell != "dksh") { return bad("unknown shell") }
+		if (mode == "test" && shell != "dksh") { return bad("only dksh has a test runner") }
 		if (!content.safeRelPath(request["path"] orelse null)) { return bad("unsafe path") }
 		if (type(argList) != "array" || len(argList) > JUDGE_MAX_ARGS) { return bad("too many arguments") }
 		for (a in argList) {
@@ -649,10 +658,24 @@ pub class BwrapBackend {
 		var interp = shell == "bash" ? ["/usr/bin/bash", "--norc", "--noprofile"] : ["/dksh"]
 		var target = "./${request["path"]}"
 		var command = mode == "syntax" ? interp + ["-n", target] : interp + (shell == "bash" ? ["--"] : []) + [target] + argList
+		if (mode == "test") { command = interp + ["--test", target] }
 		var binds = ["--ro-bind", work, "/orig", "--size", "${JUDGE_TMPFS_BYTES}", "--tmpfs", "/work", "--chdir", "/work",
 			"--setenv", "HOME", "/tmp", "--setenv", "LANG", "C", "--json-status-fd", "3"]
 		if (shell == "dksh") { binds = binds + ["--ro-bind", h.dkshExe(), "/dksh"] }
-		var inner = ["/usr/bin/bash", "-c", 'cp -a /orig/. /work/ || exit 98; exec "$@"', "bash"] + command
+		# Overlay files (trusted lesson data) are written over the copy, so the learner's
+		# own version of them is never used. They arrive as read-only single files and are
+		# copied by the wrapper; the paths were checked above and are passed as arguments.
+		var pairs = []
+		var k = 0
+		for (f in overlay) {
+			var src = path.join(scratch, "overlay${k}")
+			file.write(src, f.text)
+			binds = binds + ["--ro-bind", src, "/ov/${k}"]
+			pairs = pairs + ["/ov/${k}", f.path]
+			k += 1
+		}
+		var copy = 'cp -a /orig/. /work/ || exit 98; while [ "$1" != -- ]; do mkdir -p "/work/$(dirname "$2")" && rm -rf "/work/$2" && cp "$1" "/work/$2" || exit 98; shift 2; done; shift; exec "$@"'
+		var inner = ["/usr/bin/bash", "-c", copy, "bash"] + pairs + ["--"] + command
 		var wrapper = 'ulimit -v "$1" || exit 97; ulimit -f "$2" || exit 97; ulimit -t "$3" || exit 97; ulimit -u "$4" 2>/dev/null || ulimit -S -u hard || exit 97; ulimit -c 0 || exit 97; umask 022 || exit 97; exec 3>"$5" 0<"$6" >"$7" 2>"$8" || exit 97; shift 8; exec "$@"'
 		var argv = [bash, "-c", wrapper, "bash", "${JUDGE_MEMORY_KB}", "${JUDGE_FILE_BLOCKS}", "${JUDGE_CPU_SECONDS}", "${tasks + self.taskHeadroom}",
 			statusPath, inFile, outFile, errFile, "timeout", "-s", "KILL", "${secs}", bw]

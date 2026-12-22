@@ -65,6 +65,7 @@ lessons come first. Bash scripting lessons are planned and not written yet.
 | dksh-006 | Functions: naming a piece of work | dksh-005 | dksh | draft; schema 3 |
 | dksh-007 | Reading input and files | dksh-006 | dksh | draft; schema 3 |
 | dksh-008 | When things go wrong: try, catch, finally | dksh-007 | dksh | draft; schema 3 |
+| dksh-009 | Testing your code with dksh --test | dksh-006, dksh-008 | dksh | draft; schema 4 (mutation check: your tests must catch hidden broken versions) |
 | dksh-010 | Finding and fixing bugs | dksh-008 | dksh | draft; schema 3 |
 | dksh-011 | A menu for your script: the ui library | dksh-010 | dksh | draft; schema 3 |
 | bash-001 | Your first Bash script | redirection-001 | bash | draft; schema 3, adds a `file_mode` check on the script |

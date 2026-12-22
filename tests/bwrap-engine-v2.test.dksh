@@ -250,3 +250,25 @@ test "dksh-010: the broken script fails at first, and fixing it in the lab makes
 		w.s.close()
 	})
 }
+
+test "dksh-009: no tests fail, weak tests name the bug they missed, good tests pass; the broken versions never appear in the lab" {
+	runIf(fn() {
+		var w = world("dksh-009")
+		var r = w.s.check()
+		assert(r.ok && !r.extra.passed && statuses(r) == ["fail", "fail"], json.stringify(statuses(r)))
+		var weak = learn(w, "cat > test_stats.dksh <<< 'import \"./stats\" as stats\ntest \"one\" { assert(stats.average([2, 4]) == 3) }\n'")
+		assert(weak.status == 0, "${weak.out} ${weak.err}")
+		var c1 = w.s.check()
+		assert(!c1.extra.passed, json.stringify(statuses(c1)))
+		var msg = json.stringify(c1)
+		assert(text.contains(msg, "your tests pass on a broken version"), msg)
+		assert(!text.contains(msg, "best = 0") && !text.contains(msg, "nums[len(nums) - 1]"), "the broken code must not be shown")
+		var ls = learn(w, "ls -a; grep -rl 'len(nums) + 1' . | wc -l")
+		assert(!text.contains(ls.out, "hidden") && !text.contains(ls.out, "mutant") && text.endsWith(text.trim(ls.out), "0"), ls.out)
+		var good = learn(w, "cat > test_stats.dksh <<< 'import \"./stats\" as stats\ntest \"a\" { assert(stats.average([2, 4]) == 3) }\ntest \"b\" { assert(stats.average([]) == 0) }\ntest \"c\" { assert(stats.biggest([3, 9, 4]) == 9) }\ntest \"d\" { assert(stats.biggest([-5, -2, -9]) == -2) }\n'")
+		assert(good.status == 0, "${good.out} ${good.err}")
+		var done = w.s.check()
+		assert(done.ok && done.extra.passed, json.stringify(statuses(done)) + json.stringify(done))
+		w.s.close()
+	})
+}
