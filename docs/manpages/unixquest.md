@@ -84,7 +84,11 @@ file but never changes it.
 : Prints your XP, how many lessons you completed, and each lesson's status.
 
 **(no command)**
-: Opens the menu. Quitting, Escape or end of input exits with status 0.
+: Opens the menu. In every menu the Escape key goes back one screen, and in the
+home menu it quits, as do choosing Quit and end of input (status 0). In a practice
+lab the first Escape asks "Leave the lab?" and a second Escape leaves, because the
+files in a lab are discarded; choose "Stay in the lab" to keep working. The lesson
+reader closes with `q` or Escape.
 Progress is saved only after every objective of a lesson passes. XP is awarded
 once per lesson. Erasing progress needs a confirmation and keeps the old file as
 a backup.

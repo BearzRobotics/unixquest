@@ -15,6 +15,13 @@ import "./engine" as engine
 pub class RealUi {
 	fn menu(items, title) { return ui.menu(items, {title: title}) }
 	fn confirm(question) { return ui.confirm(question) }
+	# Leaving a practice lab. Escape means "back", as it does on every other screen,
+	# so pressing it here leaves; the first press only asks. (ui.confirm cannot be
+	# used: Escape there means no, which would trap the learner in the lab.)
+	fn confirmLeave(question) {
+		var i = ui.menu(["Stay in the lab", "Leave the lab (the files in it are discarded)"], {title: question})
+		return i == null || i == 1
+	}
 	fn view(body, title) { ui.view(body, {title: title}) }
 	fn say(message) { print(message + "\n") }
 }
@@ -54,6 +61,14 @@ pub class ScriptedUi {
 		list.push(self.shown, {title: question, items: []})
 		var a = self.next("confirm")
 		if (type(a) != "bool") { error("scripted ui: expected true/false for `${question}`") }
+		return a
+	}
+	# true or false answers it; null is Escape, which leaves (as in RealUi).
+	fn confirmLeave(question) {
+		list.push(self.shown, {title: question, items: []})
+		var a = self.next("confirm")
+		if (a == null) { return true }
+		if (type(a) != "bool") { error("scripted ui: expected true/false or Escape for `${question}`") }
 		return a
 	}
 	fn view(body, title) { list.push(self.viewed, {title: title, body: body}) }
@@ -228,7 +243,7 @@ pub class App {
 			var items = ["Open a ${shell} shell", "Validate my work", "Reset the lab", "Leave the lab"]
 			var i = self.screen.menu(items, "Practice lab: ${display.line(l.title)}")
 			if (i == null || i == 3) {
-				if (s.state == "completed" || self.screen.confirm("Leave the lab? Anything you made in it is discarded.")) { return }
+				if (s.state == "completed" || self.screen.confirmLeave("Leave the lab? Anything you made in it is discarded.")) { return }
 			}
 			else if (i == 0) {
 				self.screen.say("Opening a ${shell} shell inside the lab. Type `exit` (or press Ctrl-D) to come back here.")

@@ -130,6 +130,26 @@ test "leaving a lab asks first, and declining keeps the lab" {
 	testing.eq(len(confirms), 2)
 }
 
+test "Escape goes back everywhere: pressed twice in a lab it leaves, and at the home menu it quits" {
+	var fake = backend.FakeBackend()
+	# lab menu Escape asks, the second Escape on that question leaves, then Escape
+	# at the lesson menu, at the lessons list and at the home menu.
+	var t = app(["Continue", "Practice lab", "bash", null, null, null, null], fake)
+	testing.eq(t.app.run(), 0)
+	testing.eq(fake.openLabs(), [])
+	# Escape in the lab menu followed by "stay" keeps the lab.
+	var fake2 = backend.FakeBackend()
+	var t2 = app(["Continue", "Practice lab", "bash", null, false, "Leave the lab", true, null, "Quit"], fake2)
+	t2.app.run()
+	testing.eq(fake2.openLabs(), [])
+	var asks = 0
+	for (m in t2.screen.shown) { if (text.startsWith(m.title, "Leave the lab?")) { asks += 1 } }
+	testing.eq(asks, 2)
+	# Escape in the paths screens goes back one level each time.
+	var t3 = app(["Learning paths", "Unix fundamentals", null, null, null], backend.FakeBackend())
+	testing.eq(t3.app.run(), 0)
+}
+
 test "progress screen shows XP and counts; erasing needs confirmation and keeps a backup" {
 	var dir = store()
 	progress.update(dir, fn(d) { return progress.recordCompletion(d, {id: "first-steps-001", revision: 1, xp: 25}, ["first-file"], "2026-03-01T10:00:00Z") })

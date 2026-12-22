@@ -338,3 +338,45 @@ test "dksh-001 end to end: write a script in the real dksh shell, run it, valida
 		assert(path.type(m.labs) != "dir" || len(file.list(m.labs)) == 0, "a lab was left behind")
 	})
 }
+
+# ---- Escape key, on a real terminal --------------------------------------------
+
+# Run the real program, type `keys` (pairs of seconds and printf payloads), and
+# return its exit marker: "EXITED-0" if it ended on its own, "" if it was still
+# running when the session was cut off.
+fn escSession(keys) {
+	var top = file.tempDir()
+	# The marker is single-quoted so `$?` reaches the inner sh unchanged.
+	var cmd = "sh -c 'env XDG_DATA_HOME=${top}/data XDG_STATE_HOME=${top}/state TERM=xterm-256color ${sys.exe()} ${BIN}" + '; echo EXITED-$?' + "'"
+	var argv = [DRIVER, "2.5", cmd]
+	for (k in keys) { list.push(argv, "${k[0]}"); list.push(argv, k[1]) }
+	list.push(argv, "1.0")
+	list.push(argv, "")
+	var r = capture(@argv)
+	var m = regex('EXITED-[0-9]+').match(r.out)
+	return m == null ? "" : m[0]
+}
+
+const ESC = "\\033"
+
+test "Escape quits from the home menu and goes back one screen elsewhere" {
+	runIf(fn() {
+		assert(escSession([[1.5, ESC]]) == "EXITED-0", "ESC at the home menu must quit")
+		# Enter opens the first lesson's menu; one Escape goes back to home, a second quits.
+		assert(escSession([[1.0, "\\n"], [1.0, ESC], [1.5, ESC]]) == "EXITED-0")
+		# ...and a single Escape in a submenu must NOT quit the program.
+		assert(escSession([[1.0, "\\n"], [1.0, ESC]]) == "", "one ESC in a submenu only goes back")
+		# The lesson reader closes on Escape too: open it, Escape, Escape (lesson menu), Escape (home).
+		assert(escSession([[1.0, "\\n"], [1.0, "\\n"], [1.5, ESC], [1.0, ESC], [1.0, ESC]]) == "EXITED-0")
+	})
+}
+
+test "in a practice lab Escape asks once and a second Escape leaves, instead of trapping the learner" {
+	runIf(fn() {
+		var down = "\\033[B"
+		var toLab = [[1.0, "\\n"], [1.0, "${down}${down}${down}\\n"], [1.5, "\\n"], [4.0, ESC]]
+		# Lab menu, Escape (asks), Escape (leaves), then lesson menu and home: quits.
+		var keys = toLab + [[1.5, ESC], [1.5, ESC], [1.0, ESC]]
+		assert(escSession(keys) == "EXITED-0", "two Escapes must leave the lab")
+	})
+}

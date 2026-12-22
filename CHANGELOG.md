@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Escape now goes back one screen in every menu and quits from the home menu.
+  It already did in menus; the exception was the practice lab, where the "leave
+  the lab?" question treated Escape as "no" and trapped the learner. Now a second
+  Escape there leaves the lab. Tested with scripted screens and on a real
+  terminal. Also: the installed dksh is 0.16.0-alpha.6 and the full suite passes on
+  it (578 transcript checks).
+
 - Script validation, milestone 0.4.0 groundwork (approved design in
   docs/SCRIPT-VALIDATION-PROPOSAL.md): lesson schema 3 with `script_syntax` and
   `script_run` checks, a backend `judge` operation that runs a learner's script in
