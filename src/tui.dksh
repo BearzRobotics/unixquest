@@ -9,6 +9,7 @@ import "./display" as display
 import "./library" as library
 import "./progress" as progress
 import "./engine" as engine
+import "./achievements" as achievements
 
 # ---- the Ui interface ------------------------------------------------------
 
@@ -132,29 +133,66 @@ pub class App {
 			self.reload()
 			var next = library.nextLesson(self.lib, self.paths, self.data)
 			var cont = next == null ? "Continue (every lesson is completed)" : "Continue: ${display.line(self.lib.lessons[next].manifest.lesson.title)}"
-			var items = [cont, "Learning paths", "Missions (not available yet)", "Practice (not available yet)",
+			var items = [cont, "Learning paths", "Missions", "Practice",
 				"Progress", "Reference (not available yet)", "Settings (not available yet)", "Quit"]
 			var i = self.screen.menu(items, "unixquest")
 			if (i == null || i == 7) { return 0 }
 			if (i == 0) { if (next != null) { self.lessonScreen(next) } else { self.screen.say("Every lesson is completed. Pick one from Learning paths to review it.") } }
 			else if (i == 1) { self.pathsScreen() }
+			else if (i == 2) { self.missionsScreen() }
+			else if (i == 3) { self.practiceScreen() }
 			else if (i == 4) { self.progressScreen() }
 			else { self.screen.say("${text.trim(text.cut(items[i], " (")[0])} is not available in this version.") }
 		}
 	}
 
+	# Missions are the lessons of the learning path with the id "missions". They are
+	# ordinary lessons (same labs, same checks, XP once) told as a story with symptoms.
+	fn missionPath() {
+		for (p in self.paths) { if (p.id == "missions") { return p } }
+		return null
+	}
+
+	fn missionsScreen() {
+		var p = self.missionPath()
+		if (p == null) { self.screen.say("No missions are installed in this curriculum.") ; return }
+		self.lessonsScreen(p)
+	}
+
+	# Repeat a lesson you have already completed in a fresh lab. Nothing here changes
+	# your XP (it is awarded once per lesson) and nothing is timed.
+	fn practiceScreen() {
+		self.reload()
+		var ids = []
+		for (id in self.lib.ids) { if (progress.isCompleted(self.data, id)) { list.push(ids, id) } }
+		if (len(ids) == 0) {
+			self.screen.say("Practice repeats lessons you have completed, without earning XP again. Complete a lesson first.")
+			return
+		}
+		var items = []
+		for (id in ids) { list.push(items, display.line("${self.lib.lessons[id].manifest.lesson.title} (${id})")) }
+		list.push(items, "Back")
+		while (true) {
+			var i = self.screen.menu(items, "Practice: repeat a completed lesson (no extra XP)")
+			if (i == null || i == len(ids)) { return }
+			self.practice(self.lib.lessons[ids[i]])
+		}
+	}
+
 	fn pathsScreen() {
+		var shown = []
+		for (p in self.paths) { if (p.id != "missions") { list.push(shown, p) } }
 		while (true) {
 			var items = []
-			for (p in self.paths) {
+			for (p in shown) {
 				var done = 0
 				for (id in p.lessons) { if (library.lessonStatus(self.lib, self.data, id) == "completed") { done += 1 } }
 				list.push(items, display.line("${p.title} (${done} of ${len(p.lessons)} completed)"))
 			}
 			list.push(items, "Back")
 			var i = self.screen.menu(items, "Learning paths")
-			if (i == null || i == len(self.paths)) { return }
-			self.lessonsScreen(self.paths[i])
+			if (i == null || i == len(shown)) { return }
+			self.lessonsScreen(shown[i])
 		}
 	}
 
@@ -290,7 +328,9 @@ pub class App {
 				if (st != "new") { done += 1 }
 				list.push(lines, "${st == "completed" ? "completed" : (st == "refresh" ? "review   " : "new      ")}  ${id}  ${display.line(self.lib.lessons[id].manifest.lesson.title)}")
 			}
-			var summary = "XP: ${progress.xpTotal(self.data)}\nLessons completed: ${done} of ${len(self.lib.ids)}\n\n${text.join(lines, "\n")}\n"
+			var doneIds = []
+			for (id in self.lib.ids) { if (progress.isCompleted(self.data, id)) { list.push(doneIds, id) } }
+			var summary = "XP: ${progress.xpTotal(self.data)}\nLessons completed: ${done} of ${len(self.lib.ids)}\n" + achievements.report(progress.xpTotal(self.data), self.paths, doneIds) + "\n${text.join(lines, "\n")}\n"
 			var i = self.screen.menu(["Show my progress", "Erase all progress...", "Back"], "Progress")
 			if (i == null || i == 2) { return }
 			if (i == 0) { self.screen.view(summary, "Progress") }

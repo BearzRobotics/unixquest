@@ -1,0 +1,124 @@
+schema_version = 2
+
+[lesson]
+id = "mission-003"
+title = "Mission: tidy the downloads folder"
+category = "missions"
+revision = 1
+difficulty = 3
+xp = 150
+estimated_minutes = 30
+shells = ["bash", "dksh"]
+prerequisites = ["organize-001", "globbing-001"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+
+[[fixtures]]
+source = "photo1.jpg"
+path = "downloads/photo1.jpg"
+mode = "0644"
+
+[[fixtures]]
+source = "photo2.jpg"
+path = "downloads/photo2.jpg"
+mode = "0644"
+
+[[fixtures]]
+source = "report.pdf"
+path = "downloads/report.pdf"
+mode = "0644"
+
+[[fixtures]]
+source = "notes.txt"
+path = "downloads/notes.txt"
+mode = "0644"
+
+[[fixtures]]
+source = "budget.csv"
+path = "downloads/budget.csv"
+mode = "0644"
+
+[[fixtures]]
+source = "song.mp3"
+path = "downloads/song.mp3"
+mode = "0644"
+
+[[fixtures]]
+source = "archive.tar"
+path = "downloads/archive.tar"
+mode = "0644"
+
+[[fixtures]]
+source = "config"
+path = "downloads/.hidden-config"
+mode = "0644"
+
+
+[[objectives]]
+id = "photo-1"
+description = "downloads/pictures/photo1.jpg is there with its content."
+check = { type = "file_contents", path = "downloads/pictures/photo1.jpg", text = "jpeg data 1\n" }
+
+[[objectives]]
+id = "photo-2"
+description = "downloads/pictures/photo2.jpg is there with its content."
+check = { type = "file_contents", path = "downloads/pictures/photo2.jpg", text = "jpeg data 2\n" }
+
+[[objectives]]
+id = "report"
+description = "downloads/documents/report.pdf is there with its content."
+check = { type = "file_contents", path = "downloads/documents/report.pdf", text = "pdf data\n" }
+
+[[objectives]]
+id = "notes"
+description = "downloads/documents/notes.txt is there with its content."
+check = { type = "file_contents", path = "downloads/documents/notes.txt", text = "some notes\n" }
+
+[[objectives]]
+id = "budget"
+description = "downloads/documents/budget.csv is there with its content."
+check = { type = "file_contents", path = "downloads/documents/budget.csv", text = "item,cost\ntea,3\n" }
+
+[[objectives]]
+id = "no-loose-photos"
+description = "The photos were moved, not copied: downloads/photo1.jpg is gone."
+check = { type = "file_absent", path = "downloads/photo1.jpg" }
+
+[[objectives]]
+id = "no-loose-photo-2"
+description = "downloads/photo2.jpg is gone from downloads."
+check = { type = "file_absent", path = "downloads/photo2.jpg" }
+
+[[objectives]]
+id = "no-loose-docs"
+description = "The documents were moved, not copied: downloads/report.pdf is gone."
+check = { type = "file_absent", path = "downloads/report.pdf" }
+
+[[objectives]]
+id = "no-loose-notes"
+description = "downloads/notes.txt is gone from downloads."
+check = { type = "file_absent", path = "downloads/notes.txt" }
+
+[[objectives]]
+id = "no-loose-budget"
+description = "downloads/budget.csv is gone from downloads."
+check = { type = "file_absent", path = "downloads/budget.csv" }
+
+[[objectives]]
+id = "song"
+description = "downloads/song.mp3 stayed where it was, unchanged."
+check = { type = "file_contents", path = "downloads/song.mp3", text = "audio data\n" }
+
+[[objectives]]
+id = "archive"
+description = "downloads/archive.tar stayed where it was, unchanged."
+check = { type = "file_contents", path = "downloads/archive.tar", text = "tar data\n" }
+
+[[objectives]]
+id = "hidden"
+description = "The hidden file downloads/.hidden-config stayed where it was, unchanged."
+check = { type = "file_contents", path = "downloads/.hidden-config", text = "keep=me\n" }

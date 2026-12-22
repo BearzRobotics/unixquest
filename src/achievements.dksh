@@ -1,0 +1,60 @@
+# Ranks and achievements. Both are DERIVED from the progress store each time they
+# are shown; nothing here is saved, so nothing can be awarded twice, lost, or
+# disagree with the lessons a learner actually completed. Achievements give no XP.
+# The XP thresholds are provisional (docs/ROADMAP.md, milestone 0.5.0): they were
+# chosen so a learner who finishes the shipped curriculum reaches the top rank, and
+# are expected to move as lessons are added.
+
+pub const RANKS = [
+	{name: "Apprentice", xp: 0},
+	{name: "Operator", xp: 400},
+	{name: "Technician", xp: 1000},
+	{name: "Administrator", xp: 2000},
+	{name: "Systems Engineer", xp: 3500},
+	{name: "Unix Master", xp: 5500},
+]
+
+# {name, xp, next, needed}: the highest rank whose threshold `xp` has reached, the
+# name of the next one (or null at the top) and how much more XP it needs.
+pub fn rank(xp) {
+	var at = 0
+	for (i in 0..len(RANKS)) { if (xp >= RANKS[i].xp) { at = i } }
+	var nextRank = at + 1 < len(RANKS) ? RANKS[at + 1] : null
+	return {name: RANKS[at].name, xp: RANKS[at].xp, next: nextRank == null ? null : nextRank.name,
+		needed: nextRank == null ? 0 : nextRank.xp - xp}
+}
+
+# `paths`: learning paths [{id, title, lessons}]. `done`: ids of completed lessons.
+# Returns [{id, title, how, earned}] in a fixed order.
+pub fn all(paths, done) {
+	var out = []
+	var count = len(done)
+	var add = fn(id, title, how, earned) { list.push(out, {id: id, title: title, how: how, earned: earned}) }
+	add("first-lesson", "First steps", "complete any lesson", count >= 1)
+	add("five-lessons", "Getting going", "complete 5 lessons", count >= 5)
+	add("ten-lessons", "Regular", "complete 10 lessons", count >= 10)
+	add("twenty-five-lessons", "Committed", "complete 25 lessons", count >= 25)
+	add("first-script", "First script", "complete dksh-001 or bash-001", list.contains(done, "dksh-001") || list.contains(done, "bash-001"))
+	add("two-languages", "Fluent in two shells", "complete dksh-001 and bash-001", list.contains(done, "dksh-001") && list.contains(done, "bash-001"))
+	add("tester", "Tester", "complete dksh-009", list.contains(done, "dksh-009"))
+	for (p in paths) {
+		var all = len(p.lessons) > 0
+		for (id in p.lessons) { if (!list.contains(done, id)) { all = false } }
+		var isMissions = p.id == "missions"
+		add("path-${p.id}", isMissions ? "Mission control" : "Path: ${p.title}", isMissions ? "complete every mission" : "complete every lesson in ${p.title}", all)
+	}
+	return out
+}
+
+# Plain text for a progress screen or the `progress` command.
+pub fn report(xp, paths, done) {
+	var r = rank(xp)
+	var out = "Rank: ${r.name}"
+	out = out + (r.next == null ? " (the highest rank)\n" : " (${r.needed} XP to ${r.next})\n")
+	var list_ = all(paths, done)
+	var got = 0
+	for (a in list_) { if (a.earned) { got += 1 } }
+	out = out + "Achievements: ${got} of ${len(list_)}\n"
+	for (a in list_) { out = out + "  ${a.earned ? "[earned]" : "[locked]"} ${a.title}: ${a.how}\n" }
+	return out
+}

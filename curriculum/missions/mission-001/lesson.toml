@@ -1,0 +1,72 @@
+schema_version = 2
+
+[lesson]
+id = "mission-001"
+title = "Mission: the misplaced log"
+category = "missions"
+revision = 1
+difficulty = 3
+xp = 150
+estimated_minutes = 30
+shells = ["bash", "dksh"]
+prerequisites = ["grep-001", "find-001"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+
+[[fixtures]]
+source = "session.log"
+path = "server/tmp/session.log"
+mode = "0644"
+
+[[fixtures]]
+source = "cache.log"
+path = "server/home/ana/.cache/cache.log"
+mode = "0644"
+
+[[fixtures]]
+source = "weekly.log"
+path = "server/home/ana/weekly.log"
+mode = "0644"
+
+[[fixtures]]
+source = "nightly.log"
+path = "server/var/spool/backup/run-0420.log"
+mode = "0644"
+
+[[fixtures]]
+source = "app.log"
+path = "server/var/log/app.log"
+mode = "0644"
+
+[[fixtures]]
+source = "notes.txt"
+path = "server/etc/notes.txt"
+mode = "0644"
+
+[[directories]]
+path = "server/var/log/archive"
+mode = "0755"
+
+[[objectives]]
+id = "moved"
+description = "The nightly job log (the file that contains job=nightly) is now server/var/log/nightly.log."
+check = { type = "file_contents", path = "server/var/log/nightly.log", text = "job=nightly start\njob=nightly status=FAILED reason=disk quota\n" }
+
+[[objectives]]
+id = "gone"
+description = "It is no longer in its old place, server/var/spool/backup/run-0420.log."
+check = { type = "file_absent", path = "server/var/spool/backup/run-0420.log" }
+
+[[objectives]]
+id = "others"
+description = "The other logs were not damaged: server/var/log/app.log is unchanged."
+check = { type = "file_contents", path = "server/var/log/app.log", text = "app started\napp ready\n" }
+
+[[objectives]]
+id = "weekly"
+description = "server/home/ana/weekly.log is still where it was."
+check = { type = "file_contents", path = "server/home/ana/weekly.log", text = "job=weekly status=ok\n" }

@@ -8,6 +8,7 @@ import "./display" as display
 import "./library" as library
 import "./version" as version
 import "./progress" as progress
+import "./achievements" as achievements
 import "./backend" as backend
 import "./bwrap" as bwrap
 import "./tui" as tui
@@ -87,7 +88,10 @@ const HELP_PROGRESS = """unixquest progress - show your progress
 Usage:
   unixquest progress [--content DIR]
 
-Prints your XP, how many lessons you completed, and the status of each.
+Prints your XP, your rank, how many lessons you completed, the
+achievements you have earned or can still earn, and the status of each
+lesson. Rank and achievements are worked out from your progress each
+time; they are not stored and give no extra XP.
 It only reads your progress file. To erase progress use the menu.
 
 Options:
@@ -291,7 +295,11 @@ fn progressCommand(rest, deps) {
 			lines = lines + "${statusWord(st):-9}  ${id}  ${safe(c.lib.lessons[id].manifest.lesson.title)}\n"
 		}
 	}
-	var out = "XP: ${progress.xpTotal(pr.data)}\nLessons completed: ${done} of ${len(c.lib.ids)}\n\n" + lines
+	var doneIds = []
+	for (id in c.lib.ids) { if (progress.isCompleted(pr.data, id)) { list.push(doneIds, id) } }
+	var pathList = library.learningPaths(c.root, c.lib).paths
+	var out = "XP: ${progress.xpTotal(pr.data)}\nLessons completed: ${done} of ${len(c.lib.ids)}\n"
+	out = out + achievements.report(progress.xpTotal(pr.data), pathList, doneIds) + "\n" + lines
 	return result(0, out, "")
 }
 

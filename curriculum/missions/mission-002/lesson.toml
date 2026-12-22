@@ -1,0 +1,71 @@
+schema_version = 2
+
+[lesson]
+id = "mission-002"
+title = "Mission: permission denied"
+category = "missions"
+revision = 1
+difficulty = 3
+xp = 150
+estimated_minutes = 30
+shells = ["bash", "dksh"]
+prerequisites = ["permissions-002"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+
+[[fixtures]]
+source = "deploy.sh"
+path = "site/deploy.sh"
+mode = "0644"
+
+[[fixtures]]
+source = "deploy.key"
+path = "site/keys/deploy.key"
+mode = "0644"
+
+[[fixtures]]
+source = "index.html"
+path = "site/public/index.html"
+mode = "0600"
+
+[[fixtures]]
+source = "readme.txt"
+path = "site/readme.txt"
+mode = "0644"
+
+[[directories]]
+path = "site/public"
+mode = "0700"
+
+[[directories]]
+path = "site/keys"
+mode = "0755"
+
+[[objectives]]
+id = "script"
+description = "site/deploy.sh can be run by its owner and read and run by everyone else (mode 0755)."
+check = { type = "file_mode", path = "site/deploy.sh", mode = "0755" }
+
+[[objectives]]
+id = "key"
+description = "site/keys/deploy.key can be read and written only by its owner (mode 0600)."
+check = { type = "file_mode", path = "site/keys/deploy.key", mode = "0600" }
+
+[[objectives]]
+id = "page"
+description = "site/public/index.html can be read by everyone and written only by its owner (mode 0644)."
+check = { type = "file_mode", path = "site/public/index.html", mode = "0644" }
+
+[[objectives]]
+id = "folder"
+description = "site/public can be entered and listed by everyone (mode 0755)."
+check = { type = "dir_mode", path = "site/public", mode = "0755" }
+
+[[objectives]]
+id = "intact"
+description = "Nothing else changed: site/readme.txt keeps its mode 0644."
+check = { type = "file_mode", path = "site/readme.txt", mode = "0644" }

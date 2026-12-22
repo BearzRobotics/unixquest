@@ -67,7 +67,9 @@ not XP alone, to unlock advanced exams. Award XP once per lesson ID; repeat
 practice is always allowed. Hints do not punish learners; track independently
 demonstrated mastery separately from completion. No required timed tasks.
 
-Missions: misplaced log, wrong permissions, full guest disk, bad DNS,
+Ranks and achievements (implemented 2026-12-21): ranks follow total XP (Apprentice 0, Operator 400, Technician 1000, Administrator 2000, Systems Engineer 3500, Unix Master 5500; provisional) and achievements are earned from completed lessons. Both are worked out from progress each time they are shown, give no XP and store nothing.
+
+Missions (the first three exist: misplaced log, wrong permissions, tidy downloads; the rest are planned): misplaced log, wrong permissions, full guest disk, bad DNS,
 service bound to wrong address, missing shared library, SELinux label issue,
 failed build and broken boot. Provide realistic symptoms, discoverable evidence,
 multiple legitimate fixes, reset and instructor explanation. Never require

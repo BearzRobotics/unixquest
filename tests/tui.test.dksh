@@ -43,14 +43,14 @@ test "main menu lists every SPECS item and marks unbuilt ones in words" {
 	testing.eq(len(m.items), 8)
 	assert(text.startsWith(m.items[0], "Continue: Your first command"), m.items[0])
 	testing.eq(m.items[1], "Learning paths")
-	for (i in [2, 3, 5, 6]) { assert(text.contains(m.items[i], "not available yet"), m.items[i]) }
+	for (i in [5, 6]) { assert(text.contains(m.items[i], "not available yet"), m.items[i]) }
 	testing.eq(m.items[7], "Quit")
 }
 
 test "unbuilt menu items say so and return to the menu" {
-	var t = app(["Missions", "Practice", "Reference", "Settings", "Quit"])
+	var t = app(["Reference", "Settings", "Quit"])
 	t.app.run()
-	assert(saidAny(t.screen, "Missions is not available in this version"))
+	assert(saidAny(t.screen, "Reference is not available in this version"))
 	assert(saidAny(t.screen, "Settings is not available in this version"))
 }
 
@@ -157,6 +157,8 @@ test "progress screen shows XP and counts; erasing needs confirmation and keeps 
 	t.app.run()
 	assert(text.contains(t.screen.viewed[0].body, "XP: 25"), t.screen.viewed[0].body)
 	assert(text.contains(t.screen.viewed[0].body, "completed  first-steps-001"))
+	assert(text.contains(t.screen.viewed[0].body, "Rank: Apprentice (375 XP to Operator)"), t.screen.viewed[0].body)
+	assert(text.contains(t.screen.viewed[0].body, "[earned] First steps") && text.contains(t.screen.viewed[0].body, "[locked] Getting going"))
 	assert(text.contains(t.screen.viewed[1].body, "XP: 0"), t.screen.viewed[1].body)
 	assert(saidAny(t.screen, "All progress was erased"))
 	var backups = 0
@@ -310,4 +312,42 @@ test "the built-in curriculum, by its real or a tidied path, is trusted; links, 
 	assert(!app([], null, null, "/").app.builtIn())
 	assert(!app([], null, null, path.dir(CURRICULUM)).app.builtIn())
 	assert(app([], null, null, "${CURRICULUM}/../curriculum/.").app.builtIn(), "tidy paths should compare equal")
+}
+
+test "Missions with no missions installed, and Practice with nothing completed, explain themselves" {
+	var t = app(["Missions", "Practice", "Quit"], null, null, ROOT_NO_MISSIONS())
+	t.app.run()
+	assert(saidAny(t.screen, "No missions are installed"))
+	assert(saidAny(t.screen, "Complete a lesson first"))
+}
+
+fn ROOT_NO_MISSIONS() {
+	# a content root of one lesson, with no learning path called missions
+	var root = path.join(file.tempDir(), "c")
+	file.mkdir(root)
+	sh -c 'cp -r "$1" "$2"/first-steps-001' sh ${CURRICULUM}/fundamentals/first-steps-001 ${root}
+	return root
+}
+
+test "Practice lists only completed lessons and never changes XP" {
+	var dir = store()
+	progress.update(dir, fn(d) { return progress.recordCompletion(d, {id: "first-steps-001", revision: 1, xp: 25}, ["first-file"], "2026-03-01T10:00:00Z") })
+	var t = app(["Practice", null, "Quit"], null, dir)
+	t.app.run()
+	var m = menuNamed(t.screen, "Practice: repeat a completed lesson (no extra XP)")
+	assert(m != null, "no practice menu")
+	testing.eq(len(m.items), 2)
+	assert(text.contains(m.items[0], "(first-steps-001)"), m.items[0])
+	testing.eq(progress.xpTotal(progress.load(dir).data), 25)
+}
+
+test "the Missions menu lists the missions path, and Learning paths does not repeat it" {
+	var t = app(["Missions", null, "Learning paths", null, "Quit"])
+	t.app.run()
+	var m = menuNamed(t.screen, "Missions")
+	assert(m != null, "no Missions menu")
+	testing.eq(len(m.items), 4)
+	assert(text.contains(m.items[0], "mission-001"), m.items[0])
+	var lp = menuNamed(t.screen, "Learning paths")
+	for (it in lp.items) { assert(!text.contains(it, "Missions"), it) }
 }

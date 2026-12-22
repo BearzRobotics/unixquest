@@ -77,6 +77,9 @@ lessons come first. Bash scripting lessons are planned and not written yet.
 | bash-007 | Reading input and files | bash-006 | bash | draft; schema 3 |
 | bash-008 | When things go wrong: set -e, traps and checks | bash-007 | bash | draft; schema 3 |
 | bash-009 | Finding and fixing bugs | bash-008 | bash | draft; schema 3 |
+| mission-001 | Mission: the misplaced log | grep-001, find-001 | bash, dksh | draft; schema 2; a story with symptoms, several correct ways (missions path) |
+| mission-002 | Mission: permission denied | permissions-002 | bash, dksh | draft; schema 2; modes of a script, a key, a page and a folder |
+| mission-003 | Mission: tidy the downloads folder | organize-001, globbing-001 | bash, dksh | draft; schema 2; hidden files and look-alike names must stay |
 
 Planned next in this track: arguments and exit status, conditionals, loops,
 functions, reading input, errors and debugging; then the same topics for Bash.

@@ -49,6 +49,19 @@ fn put(body, name) { return "echo '" + body + "' > " + name }
 # Solutions mirror each lesson's solution.md. Alternates prove the check
 # accepts different valid methods.
 const SOLUTIONS = {
+	"mission-001": [
+		"mv \$(grep -rl job=nightly server) server/var/log/nightly.log",
+		"find server -name '*.log' -exec grep -l job=nightly {} + | head -n 1 | xargs -I{} mv {} server/var/log/nightly.log",
+		"cp server/var/spool/backup/run-0420.log server/var/log/nightly.log; rm server/var/spool/backup/run-0420.log",
+	],
+	"mission-002": [
+		"chmod 755 site/deploy.sh; chmod 600 site/keys/deploy.key; chmod 644 site/public/index.html; chmod 755 site/public",
+		"chmod u+x,go+rx site/deploy.sh; chmod go-rwx site/keys/deploy.key; chmod u=rw,go=r site/public/index.html; chmod a+rx site/public",
+	],
+	"mission-003": [
+		"mkdir downloads/pictures downloads/documents; mv downloads/*.jpg downloads/pictures; mv downloads/*.pdf downloads/*.txt downloads/*.csv downloads/documents",
+		"mkdir downloads/pictures downloads/documents; mv downloads/photo1.jpg downloads/photo2.jpg downloads/pictures; mv downloads/report.pdf downloads/notes.txt downloads/budget.csv downloads/documents",
+	],
 	"dksh-009": [
 		putFileD("test_stats.dksh", "dksh-009/test_stats.dksh"),
 	],
@@ -226,6 +239,24 @@ print("${opts.prefix}${line}\n")' + "'",
 
 # Wrong attempts that must NOT pass every objective.
 const WRONG = {
+	"mission-001": [
+		"true",
+		"cp server/var/spool/backup/run-0420.log server/var/log/nightly.log",
+		"mv server/home/ana/weekly.log server/var/log/nightly.log",
+		"mv server/var/spool/backup/run-0420.log server/var/log/nightly.log; rm server/var/log/app.log",
+	],
+	"mission-002": [
+		"true",
+		"chmod 755 site/deploy.sh; chmod 600 site/keys/deploy.key; chmod 644 site/public/index.html",
+		"chmod 777 site/deploy.sh site/keys/deploy.key site/public/index.html site/public",
+		"chmod -R 755 site",
+	],
+	"mission-003": [
+		"true",
+		"mkdir downloads/pictures downloads/documents; cp downloads/*.jpg downloads/pictures; cp downloads/*.pdf downloads/*.txt downloads/*.csv downloads/documents",
+		"mkdir downloads/pictures downloads/documents; mv downloads/* downloads/documents",
+		"mkdir downloads/pictures downloads/documents; mv downloads/*.jpg downloads/pictures; mv downloads/*.pdf downloads/*.txt downloads/*.csv downloads/documents; mv downloads/song.mp3 downloads/documents",
+	],
 	"dksh-009": [
 		"true",
 		"printf 'import \"./stats\" as stats\\ntest \"x\" { assert(stats.average([2, 4]) == 3) }\\n' > test_stats.dksh",

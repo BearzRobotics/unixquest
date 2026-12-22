@@ -1,0 +1,54 @@
+# Ranks and achievements are derived from progress and award nothing themselves.
+import "../src/achievements" as ach
+
+const PATHS = [{id: "fundamentals", title: "Fundamentals", lessons: ["a", "b"]}, {id: "missions", title: "Missions", lessons: ["m1"]}, {id: "empty", title: "Empty", lessons: []}]
+
+fn earned(done) {
+	var ids = []
+	for (a in ach.all(PATHS, done)) { if (a.earned) { list.push(ids, a.id) } }
+	return ids
+}
+
+test "ranks follow the XP thresholds exactly, with the next rank and what is missing" {
+	testing.eq(ach.rank(0).name, "Apprentice")
+	testing.eq(ach.rank(399).name, "Apprentice")
+	testing.eq(ach.rank(399).needed, 1)
+	testing.eq(ach.rank(400).name, "Operator")
+	testing.eq(ach.rank(5499).name, "Systems Engineer")
+	var top = ach.rank(999999)
+	testing.eq(top.name, "Unix Master")
+	testing.eq(top.next, null)
+	testing.eq(top.needed, 0)
+}
+
+test "the rank thresholds rise strictly, starting at zero" {
+	testing.eq(ach.RANKS[0].xp, 0)
+	for (i in 1..len(ach.RANKS)) { assert(ach.RANKS[i].xp > ach.RANKS[i - 1].xp) }
+}
+
+test "nothing is earned with no progress" {
+	testing.eq(earned([]), [])
+}
+
+test "count achievements and path achievements are earned from completed lessons only" {
+	testing.eq(earned(["a"]), ["first-lesson"])
+	testing.eq(earned(["a", "b"]), ["first-lesson", "path-fundamentals"])
+	testing.eq(earned(["a", "b", "m1"]), ["first-lesson", "path-fundamentals", "path-missions"])
+	var five = earned(["a", "b", "c", "d", "e"])
+	assert(list.contains(five, "five-lessons") && !list.contains(five, "ten-lessons"))
+}
+
+test "a path with no lessons is never earned, and lesson-specific achievements need those lessons" {
+	assert(!list.contains(earned(["a", "b", "m1"]), "path-empty"))
+	testing.eq(list.contains(earned(["bash-001"]), "first-script"), true)
+	testing.eq(list.contains(earned(["bash-001"]), "two-languages"), false)
+	testing.eq(list.contains(earned(["bash-001", "dksh-001"]), "two-languages"), true)
+	testing.eq(list.contains(earned(["dksh-009"]), "tester"), true)
+}
+
+test "the same progress always gives the same answer, and the report is plain text" {
+	testing.eq(ach.all(PATHS, ["a"]), ach.all(PATHS, ["a"]))
+	var r = ach.report(450, PATHS, ["a"])
+	assert(text.contains(r, "Rank: Operator (550 XP to Technician)"), r)
+	assert(text.contains(r, "[earned] First steps") && text.contains(r, "[locked] Getting going"), r)
+}

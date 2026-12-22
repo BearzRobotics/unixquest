@@ -81,7 +81,7 @@ completed it; practising it again awards no second XP. Reads your progress
 file but never changes it.
 
 **progress**
-: Prints your XP, how many lessons you completed, and each lesson's status.
+: Prints your XP, your rank (Apprentice up to Unix Master), how many lessons you completed, the achievements you have earned or can still earn, and each lesson's status. Rank and achievements are worked out from your progress each time; they are not stored and give no extra XP.
 
 **(no command)**
 : Opens the menu. In every menu the Escape key goes back one screen, and in the
