@@ -1,0 +1,24 @@
+# The real menu on a real pseudo-terminal (util-linux `script`). Messages such as
+# a hint must stay on screen until the learner dismisses them: on a full-screen
+# terminal the next menu repaints everything, so printing is not enough.
+# Skipped, with a message, if `script` is missing. Temporary folders only.
+const DRIVER = "${sys.scriptDir()}/pty-drive.sh"
+const ROOT = path.abs("${sys.scriptDir()}/..")
+
+fn drive(steps) {
+	var home = file.tempDir()
+	var cmd = "env HOME=${home} XDG_DATA_HOME=${home}/d XDG_STATE_HOME=${home}/s TERM=xterm-256color ${sys.exe()} ${ROOT}/bin/unixquest"
+	var argv = [DRIVER, "3", cmd]
+	for (s in steps) { list.push(argv, "${s[0]}"); list.push(argv, s[1]) }
+	var r = capture(@argv)
+	return r.out
+}
+
+test "a hint stays on screen in a notice until it is dismissed, then the menu returns" {
+	if (sys.which("script") == null || sys.which("timeout") == null) { print("skipped: script or timeout is not installed\n") ; return }
+	# Continue, then down to "Show a hint" and Enter; read it; Enter dismisses it;
+	# then Escape out of the lesson menu and out of the program.
+	var out = drive([[1.5, "\\r"], [1.5, "\\033[B"], [0.5, "\\r"], [1.5, "\\r"], [1, "\\033"], [1, "\\033"], [1, ""]])
+	testing.eq(text.contains(out, "Hint 1 of"), true)
+	testing.eq(text.contains(out, "Press Enter, q or Esc to go on"), true)
+}

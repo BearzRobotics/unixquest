@@ -15,20 +15,37 @@ import "./achievements" as achievements
 # ---- the Ui interface ------------------------------------------------------
 
 pub class RealUi {
-	fn menu(items, title) { return ui.menu(items, {title: title}) }
-	fn confirm(question) { return ui.confirm(question) }
+	# Messages wait here until the next screen would draw over them, then they are
+	# shown on a notice screen the learner dismisses. (Printing them would be
+	# useless on a full-screen terminal: the next menu repaints everything.)
+	var pending = []
+
+	fn menu(items, title) { self.flush(false) ; return ui.menu(items, {title: title}) }
+	fn confirm(question) { self.flush(false) ; return ui.confirm(question) }
 	# Leaving a practice lab. Escape means "back", as it does on every other screen,
 	# so pressing it here leaves; the first press only asks. (ui.confirm cannot be
 	# used: Escape there means no, which would trap the learner in the lab.)
 	fn confirmLeave(question) {
+		self.flush(false)
 		var i = ui.menu(["Stay in the lab", "Leave the lab (the files in it are discarded)"], {title: question})
 		return i == null || i == 1
 	}
 	# Lessons are Markdown. pager.show draws them with colour on a colour terminal
 	# and as plain readable text elsewhere. `body` is already made safe by
 	# display.block, so lesson text cannot send a terminal code.
-	fn view(body, title) { pager.show(body, title) }
-	fn say(message) { print(message + "\n") }
+	fn view(body, title) { self.flush(false) ; pager.show(body, title) }
+	fn say(message) {
+		if (ui.caps().level == "text") { print(message + "\n") } else { list.push(self.pending, message) }
+	}
+	# Show or print what is waiting. direct: print it on the normal screen (used
+	# just before the lab shell, which starts on that screen, and when leaving).
+	fn flush(direct) {
+		if (len(self.pending) == 0) { return null }
+		var all = text.join(self.pending, "\n")
+		self.pending = []
+		if (direct) { print(all + "\n") } else { pager.notice(all) }
+		return null
+	}
 }
 
 # Scripted answers for tests. An answer is a label prefix (picks the first menu
@@ -78,6 +95,7 @@ pub class ScriptedUi {
 	}
 	fn view(body, title) { list.push(self.viewed, {title: title, body: body}) }
 	fn say(message) { list.push(self.said, message) }
+	fn flush(direct) { return null }
 }
 
 # ---- the application -------------------------------------------------------
@@ -122,6 +140,7 @@ pub class App {
 		self.lib = library.load(self.root)
 		if (self.lib.missing || len(self.lib.ids) == 0) {
 			self.screen.say("unixquest: no lessons were found under ${display.line(self.root)}.")
+			self.screen.flush(true)
 			return 3
 		}
 		self.paths = library.learningPaths(self.root, self.lib).paths
@@ -140,7 +159,7 @@ pub class App {
 			var items = [cont, "Learning paths", "Missions", "Practice",
 				"Progress", "Reference (not available yet)", "Settings (not available yet)", "Quit"]
 			var i = self.screen.menu(items, "unixquest")
-			if (i == null || i == 7) { return 0 }
+			if (i == null || i == 7) { self.screen.flush(true) ; return 0 }
 			if (i == 0) { if (next != null) { self.lessonScreen(next) } else { self.screen.say("Every lesson is completed. Pick one from Learning paths to review it.") } }
 			else if (i == 1) { self.pathsScreen() }
 			else if (i == 2) { self.missionsScreen() }
@@ -290,6 +309,7 @@ pub class App {
 			else if (i == 0) {
 				self.screen.say("Opening a ${shell} shell inside the lab. Type `exit` (or press Ctrl-D) to come back here.")
 				self.screen.say("In this version Ctrl-C also leaves the lab shell and returns you here. Your files are kept. There is no job control (fg, bg, Ctrl-Z).")
+				self.screen.flush(true)
 				var p = s.practise()
 				if (!p.ok) { self.screen.say("The shell could not run: ${display.line(p.message)}") ; return }
 				var how = p.extra == null ? "exit" : (p.extra["ended"] orelse "exit")

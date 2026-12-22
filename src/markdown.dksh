@@ -30,7 +30,7 @@ fn sgr(color, codes, s) {
 
 # Inline marks on one line outside code fences. Backticks are split first, so
 # `**` inside code stays as written; an unmatched mark is left alone.
-fn inline(line, color) {
+pub fn inline(line, color) {
 	var link = regex('\[([^\]]*)\]\(([^)]*)\)')
 	var parts = text.split(line, "`")
 	if (len(parts) % 2 == 0) { return line }

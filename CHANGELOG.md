@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Fixed: hints, check results ("PASS / NOT YET"), "Lesson completed!" and every other message were
+  printed and then immediately painted over by the next menu, so they could not be seen on a
+  real terminal. Messages now wait and appear on a notice screen (Enter, q or Esc to go on) before
+  the next menu. Messages before the lab shell starts are printed on the normal screen.
+  Tested on a real pseudo-terminal (tests/tui-pty.test.dksh).
 - Lessons and solutions are no longer shown as raw Markdown, and shell commands and code
   are coloured. On a colour terminal a small full-screen reader (src/pager.dksh) shows
   headings, bold, code and lists with style; commands (`$ ` lines in `console` blocks, and
