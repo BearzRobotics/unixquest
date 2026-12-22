@@ -1,0 +1,48 @@
+schema_version = 1
+
+[lesson]
+id = "textools-004"
+title = "Columns with awk: sums, tests and totals"
+category = "text"
+revision = 1
+difficulty = 4
+xp = 150
+estimated_minutes = 40
+shells = ["bash", "dksh"]
+prerequisites = ["textools-002", "pipelines-001"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+
+[[fixtures]]
+source = "sales.csv"
+path = "sales.csv"
+mode = "0644"
+
+[[objectives]]
+id = "total"
+description = "Save the total of the qty column (all rows, not the header) in total.txt."
+check = { type = "file_contents", path = "total.txt", text = "56\n" }
+
+[[objectives]]
+id = "big"
+description = "Save the regions of the rows whose qty is 10 or more in big.txt, one per line, in file order. The header line must not be included."
+check = { type = "file_contents", path = "big.txt", text = "north\nwest\n" }
+
+[[objectives]]
+id = "labels"
+description = "Save one line REGION: QTY for each data row (for example north: 12) in labels.txt, in file order."
+check = { type = "file_contents", path = "labels.txt", text = "north: 12\nsouth: 7\neast: 5\nnorth: 9\nwest: 20\nsouth: 3\n" }
+
+[[objectives]]
+id = "apples"
+description = "Save how many rows are about apples in apples.txt."
+check = { type = "file_contents", path = "apples.txt", text = "3\n" }
+
+[[objectives]]
+id = "per-item"
+description = "Save the total qty of each item, as item and total separated by a space, sorted by item, in items.txt."
+check = { type = "file_contents", path = "items.txt", text = "apples 20\npears 16\nplums 20\n" }

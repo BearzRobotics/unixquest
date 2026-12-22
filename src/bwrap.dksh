@@ -39,7 +39,7 @@ pub fn atLeast(a, b) {
 # does not have, so the tool would be "not found" in the lab. For the tools named
 # here, when the host link leaves /usr but resolves to a file inside /usr, add the
 # same link inside the sandbox (read-only, pointing at the same file).
-fn toolLinkArgs() {
+pub fn toolLinkArgs() {
 	var out = []
 	for (name in ["awk"]) {
 		var l = capture(readlink /usr/bin/${name})

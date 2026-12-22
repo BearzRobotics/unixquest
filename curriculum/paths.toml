@@ -28,7 +28,7 @@ lessons = [
 [[paths]]
 id = "text-processing"
 title = "Text processing"
-lessons = ["textools-001", "viewing-001", "grep-001", "textools-002", "textools-003", "pipelines-001"]
+lessons = ["textools-001", "viewing-001", "grep-001", "textools-002", "textools-003", "pipelines-001", "textools-004"]
 
 [[paths]]
 id = "scripting-dksh"

@@ -2,6 +2,8 @@
 # Builds a throwaway workspace from a lesson's fixtures and runs one script in
 # bubblewrap with a minimal environment; only the workspace is writable.
 
+import "../src/bwrap" as bw
+
 pub fn workspace(dir, m) {
 	var ws = file.tempDir()
 	# Starting folders (schema 2) get their modes last, deepest first.
@@ -22,7 +24,7 @@ pub fn runInLab(shell, script, ws) {
 		"--ro-bind", "/usr", "/usr", "--symlink", "usr/bin", "/bin", "--symlink", "usr/lib", "/lib",
 		"--symlink", "usr/lib64", "/lib64", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp",
 		"--bind", ws, "/work", "--chdir", "/work", "--clearenv", "--setenv", "PATH", "/usr/bin:/bin",
-		"--setenv", "HOME", "/work", "--"]
+		"--setenv", "HOME", "/work"] + bw.toolLinkArgs() + ["--"]
 	return capture(bwrap @opts sh -c 'umask 022; exec "$@" 2>&1' sh ${shell} -c ${script})
 }
 
@@ -37,7 +39,7 @@ pub fn runScript(shell, rel, args, stdin, ws, secs = 5, syntaxOnly = false) {
 		"--ro-bind", "/usr", "/usr", "--symlink", "usr/bin", "/bin", "--symlink", "usr/lib", "/lib",
 		"--symlink", "usr/lib64", "/lib64", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp",
 		"--bind", copy, "/work", "--chdir", "/work", "--clearenv", "--setenv", "PATH", "/usr/bin:/bin",
-		"--setenv", "HOME", "/tmp", "--ro-bind", sys.exe(), "/dksh", "--"]
+		"--setenv", "HOME", "/tmp", "--ro-bind", sys.exe(), "/dksh"] + bw.toolLinkArgs() + ["--"]
 	var interp = shell == "dksh" ? ["/dksh"] : ["/usr/bin/bash", "--norc", "--noprofile"]
 	var cmd = syntaxOnly ? interp + ["-n", "./${rel}"] : interp + ["./${rel}"] + args
 	var io = file.tempDir()
