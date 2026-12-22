@@ -29,7 +29,7 @@
 - dksh-010 "Finding and fixing bugs" (`dksh -n`, `--explain`, `-x`, `printErr`, a broken script to repair).
 - dksh-011 "A menu for your script: the ui library" (`ui.menu`, `ui.confirm`, `ui.input`, `ui.view`; tested through the text-level fallback).
 - Bash scripting track (path "Scripting with Bash"), bash-001 to bash-009, as separate lessons from the DKSH track: first script and `chmod`, `getopts`, `$?` and `exit`, `[ ]`/`[[ ]]`/`case`, loops and globs, functions with `local`, `while read`, `set -euo pipefail` and `trap`, and `bash -n`/`-x`/`-u`. Each has a hands-on script checked by running it, and a verified solution plus deliberately wrong versions.
-- textools-002 "Columns: cut, tr and sorting by a field" textools-003 "Find and replace with sed" and pipelines-001 "Chaining tools" (checked by the contents of the files the learner makes).
+- textools-002 "Columns: cut, tr and sorting by a field" find-002 "Find by type, size and action", textools-003 "Find and replace with sed" and pipelines-001 "Chaining tools" (checked by the contents of the files the learner makes).
 - dksh-009 is reserved for a lesson on `dksh --test`; it needs a decision first (see the notes in docs/SCRIPT-VALIDATION-PROPOSAL.md).
 
 - Proposal (not implemented, not approved): docs/SCRIPT-VALIDATION-PROPOSAL.md,

@@ -1,0 +1,87 @@
+schema_version = 2
+
+[lesson]
+id = "find-002"
+title = "Find by type, size and action"
+category = "fundamentals"
+revision = 1
+difficulty = 3
+xp = 150
+estimated_minutes = 35
+shells = ["bash", "dksh"]
+prerequisites = ["find-001", "redirection-001"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+
+[[fixtures]]
+source = "README.md"
+path = "project/README.md"
+mode = "0644"
+
+[[fixtures]]
+source = "main.c"
+path = "project/src/main.c"
+mode = "0644"
+
+[[fixtures]]
+source = "util.c"
+path = "project/src/util.c"
+mode = "0644"
+
+[[fixtures]]
+source = "util.h"
+path = "project/src/util.h"
+mode = "0644"
+
+[[fixtures]]
+source = "guide.txt"
+path = "project/docs/guide.txt"
+mode = "0644"
+
+[[fixtures]]
+source = "notes.txt"
+path = "project/docs/old/notes.txt"
+mode = "0644"
+
+[[fixtures]]
+source = "app.log"
+path = "project/logs/app.log"
+mode = "0644"
+
+[[fixtures]]
+source = "db.log"
+path = "project/logs/db.log"
+mode = "0644"
+
+[[directories]]
+path = "project/build"
+mode = "0755"
+
+[[objectives]]
+id = "c-files"
+description = "Save the paths of all the .c files under project, in alphabetical order, in sources.txt."
+check = { type = "file_contents", path = "sources.txt", text = "project/src/main.c\nproject/src/util.c\n" }
+
+[[objectives]]
+id = "big-files"
+description = "Save the paths of the regular files bigger than 100 bytes, in alphabetical order, in big.txt."
+check = { type = "file_contents", path = "big.txt", text = "project/docs/guide.txt\nproject/logs/app.log\nproject/src/main.c\n" }
+
+[[objectives]]
+id = "folders"
+description = "Save the paths of project and every folder inside it, in alphabetical order, in folders.txt."
+check = { type = "file_contents", path = "folders.txt", text = "project\nproject/build\nproject/docs\nproject/docs/old\nproject/logs\nproject/src\n" }
+
+[[objectives]]
+id = "with-errors"
+description = "Save the path of the .log file that contains the word ERROR in errors.txt, found with find -exec."
+check = { type = "file_contents", path = "errors.txt", text = "project/logs/app.log\n" }
+
+[[objectives]]
+id = "how-many"
+description = "Save how many regular files there are under project in count.txt."
+check = { type = "file_contents", path = "count.txt", text = "8\n" }

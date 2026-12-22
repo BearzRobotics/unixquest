@@ -24,6 +24,7 @@ happened yet.
 | dirs-001 | Folders: make, remove and protect | files-001 | bash, dksh | draft; schema 2 (`dir_exists`, `dir_mode`, `file_absent`) |
 | links-001 | Shortcuts with symbolic links | files-001 | bash, dksh | draft; schema 2 (`symlink_target`) |
 | find-001 | Find the missing log | paths-001 | bash, dksh | draft |
+| find-002 | Find by type, size and action | find-001, redirection-001 | bash, dksh | draft; schema 2 (`-type`, `-size +Nc`, `-exec ... +`, checked with GNU find) |
 | permissions-002 | Fix four modes | permissions-001 | bash, dksh | draft |
 | permissions-001 | Protect the secret | terminal-001 | bash, dksh | draft; the engine tests use it as their fixture |
 

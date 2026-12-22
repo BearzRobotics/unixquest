@@ -46,6 +46,10 @@ fn put(body, name) { return "echo '" + body + "' > " + name }
 # Solutions mirror each lesson's solution.md. Alternates prove the check
 # accepts different valid methods.
 const SOLUTIONS = {
+	"find-002": [
+		"find project -name '*.c' | sort > sources.txt; find project -type f -size +100c | sort > big.txt; find project -type d | sort > folders.txt; find project -name '*.log' -exec grep -l ERROR {} + > errors.txt; find project -type f | wc -l > count.txt",
+		"find project -type f -name '*.c' | sort > sources.txt; find project -type f -size +100c | sort > big.txt; find project -type d | sort > folders.txt; grep -rl ERROR project --include='*.log' > errors.txt; find project -type f | sort | wc -l > count.txt",
+	],
 	"pipelines-001": [
 		"cut -d' ' -f1 access.log | sort -u > visitors.txt; cut -d' ' -f1 access.log | sort | uniq -c | sort -rn | head -n 1 | sed 's/^ *[0-9]* //' > busiest.txt; grep ' 404\$' access.log | tee errors.txt; grep ' 200\$' access.log | cut -d' ' -f3 | sort -u > pages.txt; cut -d' ' -f1 access.log | sort -u | xargs -n 1 echo host: > hosts.txt",
 		"cut -d' ' -f1 access.log | sort | uniq > visitors.txt; cut -d' ' -f1 access.log | sort | uniq -c | sort -rn | head -1 | tr -s ' ' | cut -d' ' -f3 > busiest.txt; grep ' 404\$' access.log > errors.txt; cat errors.txt; grep -w 200 access.log | cut -d' ' -f3 | sort | uniq > pages.txt; cut -d' ' -f1 access.log | sort -u | sed 's/^/host: /' > hosts.txt",
@@ -209,6 +213,16 @@ print("${opts.prefix}${line}\n")' + "'",
 
 # Wrong attempts that must NOT pass every objective.
 const WRONG = {
+	"find-002": [
+		"true",
+		"find project -name '*.c' | sort > sources.txt; find project -type f -size +100 | sort > big.txt; find project -type d | sort > folders.txt; find project -name '*.log' -exec grep -l ERROR {} + > errors.txt; find project -type f | wc -l > count.txt",
+		"find project -name '*.c' | sort > sources.txt; find project -type f -size +100k | sort > big.txt; find project -type d | sort > folders.txt; find project -name '*.log' -exec grep -l ERROR {} + > errors.txt; find project -type f | wc -l > count.txt",
+		"find project -name '*.c' | sort > sources.txt; find project -size +100c | sort > big.txt; find project -type d | sort > folders.txt; find project -name '*.log' -exec grep -l ERROR {} + > errors.txt; find project -type f | wc -l > count.txt",
+		"find project -name '*.c' | sort > sources.txt; find project -type f -size +100c | sort > big.txt; find project | sort > folders.txt; find project -name '*.log' -exec grep -l ERROR {} + > errors.txt; find project -type f | wc -l > count.txt",
+		"find project -name '*.c' | sort > sources.txt; find project -type f -size +100c | sort > big.txt; find project -type d | sort > folders.txt; find project -name '*.log' -exec grep -l INFO {} + > errors.txt; find project -type f | wc -l > count.txt",
+		"find project -name '*.c' | sort > sources.txt; find project -type f -size +100c | sort > big.txt; find project -type d | sort > folders.txt; find project -name '*.log' -exec grep -l ERROR {} + > errors.txt; find project | wc -l > count.txt",
+		"find project -name '*.c'| sort -r > sources.txt; find project -type f -size +100c | sort > big.txt; find project -type d | sort > folders.txt; find project -name '*.log' -exec grep -l ERROR {} + > errors.txt; find project -type f | wc -l > count.txt",
+	],
 	"pipelines-001": [
 		"true",
 		"cut -d' ' -f1 access.log | sort > visitors.txt; cut -d' ' -f1 access.log | sort | uniq -c | sort -rn | head -n 1 | sed 's/^ *[0-9]* //' > busiest.txt; grep ' 404\$' access.log | tee errors.txt; grep ' 200\$' access.log | cut -d' ' -f3 | sort -u > pages.txt; cut -d' ' -f1 access.log | sort -u | xargs -n 1 echo host: > hosts.txt",
