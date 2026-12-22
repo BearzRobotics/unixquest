@@ -8,6 +8,8 @@
 - How a script behaves when a command inside it fails.
 - How to branch on a command's result with `if`, `||` and `status()`.
 - The usual meaning of 0, 1 and 2, so that your scripts work well with other tools.
+- How to keep a script going after a command that fails on purpose: `|| true`, `capture()`
+  and `try`.
 
 ## Before you start
 
@@ -17,6 +19,9 @@ searches a file for a word and prints nothing (`-q` means quiet).
 
 ## Words you will meet
 
+- **`capture(...)`**: runs a command and hands back its output and status as a map, without
+  stopping the script when it fails.
+- **`try` / `catch`**: runs a block and lets you handle a failing command instead of stopping.
 - **Exit status** (also called exit code or return code): a whole number from 0 to
   255 that a program leaves behind when it ends.
 - **Success**: status 0. Every other number means the program did not do what was
@@ -142,6 +147,47 @@ The last line of `notes.txt` is `-v is a flag`. With `--` the search finds it. W
 $ print("${status(grep -q -F -- -v notes.txt)}\n")
 0
 ```
+
+**Step 8.** A command can fail even when it did its job. `grep -c` prints how many lines
+matched, and when that number is 0 it **also** exits with status 1. In DKSH that ends the
+script:
+
+```console
+$ echo 'print("count\n"); grep -c kiwi notes.txt; print("after\n")' > count.dksh
+$ print("${status(dksh count.dksh 2> /dev/null)}\n")
+count
+0
+1
+```
+
+(The `0` is `grep`'s own count.) You have three ways to keep going. Pick by what you need:
+
+- **`|| true`** when you want the output and do not care about the status. In a `$( )`
+  capture it gives the count `0` and the script goes on:
+
+  ```text
+  var n = $(grep -c kiwi notes.txt || true)
+  ```
+
+- **`capture(...)`** when you want the output **and** the status. It never stops the script. It
+  returns a map with `out`, `err` and `status`:
+
+  ```text
+  var r = capture(grep -c kiwi notes.txt)
+  print("count ${r.out} status ${r.status}\n")
+  ```
+
+- **`try { ... } catch (e) { ... }`** when you want to **react** to the failure. The error
+  `e` has `e.status` and `e.argv` (the command as a list). It is the wrong tool for reading
+  output: the command's text goes straight to the screen and `catch` does not receive it.
+
+  ```text
+  try { grep -c kiwi notes.txt } catch (e) { print("failed with ${e.status}\n") }
+  ```
+
+Another way, which also works in Bash, is a tool that exits 0 on a zero count, such as
+`awk '/kiwi/ { n++ } END { print n + 0 }' notes.txt`. Bash does **not** stop at a failing
+command unless you ask with `set -e`, so the same `grep -c` line behaves differently there.
 
 ## Your task
 
