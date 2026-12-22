@@ -1,0 +1,48 @@
+schema_version = 3
+
+[lesson]
+id = "bash-006"
+title = "Functions: naming a piece of work"
+category = "scripting"
+revision = 1
+difficulty = 3
+xp = 200
+estimated_minutes = 40
+shells = ["bash"]
+prerequisites = ["bash-005"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+
+[[objectives]]
+id = "syntax-ok"
+description = "convert.sh exists and has no syntax errors."
+check = { type = "script_syntax", path = "convert.sh", shell = "bash" }
+
+[[objectives]]
+id = "one"
+description = "For one temperature, convert.sh prints the line CC = FF, then hottest and coldest. 100 degrees Celsius is 212 Fahrenheit; 20 is 68."
+check = { type = "script_run", path = "convert.sh", shell = "bash", cases = [
+  { args = ["20"], stdout = "20C = 68F\nhottest: 20C\ncoldest: 20C\n", status = 0 },
+  { args = ["100"], stdout = "100C = 212F\nhottest: 100C\ncoldest: 100C\n", status = 0 },
+] }
+
+[[objectives]]
+id = "many"
+description = "For several temperatures it prints one line for each, in the order given, then the hottest and the coldest. Fractions are dropped (37 degrees Celsius is 98 Fahrenheit), and negative numbers work."
+check = { type = "script_run", path = "convert.sh", shell = "bash", cases = [
+  { args = ["0", "100", "-40"], stdout = "0C = 32F\n100C = 212F\n-40C = -40F\nhottest: 100C\ncoldest: -40C\n", status = 0 },
+  { args = ["37", "21", "-7"], stdout = "37C = 98F\n21C = 69F\n-7C = 20F\nhottest: 37C\ncoldest: -7C\n", status = 0 },
+  { args = ["-3", "-9", "-1"], stdout = "-3C = 27F\n-9C = 16F\n-1C = 31F\nhottest: -1C\ncoldest: -9C\n", status = 0 },
+  { args = ["5", "5"], stdout = "5C = 41F\n5C = 41F\nhottest: 5C\ncoldest: 5C\n", status = 0 },
+] }
+
+[[objectives]]
+id = "usage"
+description = "With no arguments it prints nothing on standard output and exits with status 2."
+check = { type = "script_run", path = "convert.sh", shell = "bash", cases = [
+  { args = [], stdout = "", status = 2 },
+] }

@@ -1,0 +1,93 @@
+schema_version = 3
+
+[lesson]
+id = "bash-005"
+title = "Lists and loops"
+category = "scripting"
+revision = 1
+difficulty = 3
+xp = 200
+estimated_minutes = 40
+shells = ["bash"]
+prerequisites = ["bash-004"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+
+[[fixtures]]
+source = "hidden.txt"
+path = "data/.hidden"
+mode = "0644"
+
+[[fixtures]]
+source = "a.txt"
+path = "data/a.txt"
+mode = "0644"
+
+[[fixtures]]
+source = "b.log"
+path = "data/b.log"
+mode = "0644"
+
+[[fixtures]]
+source = "c.empty"
+path = "data/c.empty"
+mode = "0644"
+
+[[fixtures]]
+source = "inner.txt"
+path = "data/sub/inner.txt"
+mode = "0644"
+
+[[fixtures]]
+source = "single.txt"
+path = "more/single.txt"
+mode = "0644"
+
+[[directories]]
+path = "none"
+mode = "0755"
+
+[[objectives]]
+id = "syntax-ok"
+description = "countdown.sh exists and has no syntax errors."
+check = { type = "script_syntax", path = "countdown.sh", shell = "bash" }
+
+[[objectives]]
+id = "sizes-syntax"
+description = "sizes.sh has no syntax errors."
+check = { type = "script_syntax", path = "sizes.sh", shell = "bash" }
+
+[[objectives]]
+id = "countdown"
+description = "countdown.sh N prints N, N-1, down to 1, one per line, then liftoff. For 0 or less it prints only liftoff. Without exactly one argument it exits with status 2 and prints nothing on standard output."
+check = { type = "script_run", path = "countdown.sh", shell = "bash", cases = [
+  { args = ["3"], stdout = "3\n2\n1\nliftoff\n", status = 0 },
+  { args = ["1"], stdout = "1\nliftoff\n", status = 0 },
+  { args = ["0"], stdout = "liftoff\n", status = 0 },
+  { args = ["-2"], stdout = "liftoff\n", status = 0 },
+  { args = ["12"], stdout = "12\n11\n10\n9\n8\n7\n6\n5\n4\n3\n2\n1\nliftoff\n", status = 0 },
+  { args = [], stdout = "", status = 2 },
+] }
+
+[[objectives]]
+id = "sizes"
+description = "sizes.sh DIR prints NAME: BYTES for every file in DIR (hidden files too, in sorted order, folders skipped), then total: BYTES bytes in COUNT files."
+check = { type = "script_run", path = "sizes.sh", shell = "bash", cases = [
+  { args = ["data"], stdout = ".hidden: 7\na.txt: 5\nb.log: 3\nc.empty: 0\ntotal: 15 bytes in 4 files\n", status = 0 },
+  { args = ["more"], stdout = "single.txt: 2\ntotal: 2 bytes in 1 files\n", status = 0 },
+  { args = ["data/sub"], stdout = "inner.txt: 1\ntotal: 1 bytes in 1 files\n", status = 0 },
+  { args = ["none"], stdout = "total: 0 bytes in 0 files\n", status = 0 },
+] }
+
+[[objectives]]
+id = "sizes-errors"
+description = "sizes.sh prints DIR: not a folder and exits with status 1 when DIR is not a folder, and exits with status 2 and no standard output without exactly one argument."
+check = { type = "script_run", path = "sizes.sh", shell = "bash", cases = [
+  { args = ["ghost"], stdout = "ghost: not a folder\n", status = 1 },
+  { args = ["data/a.txt"], stdout = "data/a.txt: not a folder\n", status = 1 },
+  { args = [], stdout = "", status = 2 },
+] }

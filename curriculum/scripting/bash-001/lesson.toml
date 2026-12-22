@@ -1,0 +1,37 @@
+schema_version = 3
+
+[lesson]
+id = "bash-001"
+title = "Your first Bash script"
+category = "scripting"
+revision = 1
+difficulty = 2
+xp = 125
+estimated_minutes = 25
+shells = ["bash"]
+prerequisites = ["redirection-001"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+
+[[objectives]]
+id = "syntax-ok"
+description = "greet.sh exists and has no syntax errors."
+check = { type = "script_syntax", path = "greet.sh", shell = "bash" }
+
+[[objectives]]
+id = "executable"
+description = "greet.sh is executable: its permissions are exactly rwxr-xr-x (755)."
+check = { type = "file_mode", path = "greet.sh", mode = "0755" }
+
+[[objectives]]
+id = "greets"
+description = "greet.sh greets the name it is given, and says Hello, world! when given no name."
+check = { type = "script_run", path = "greet.sh", shell = "bash", cases = [
+  { args = ["Ada"], stdout = "Hello, Ada!\n", status = 0 },
+  { args = ["Grace Hopper"], stdout = "Hello, Grace Hopper!\n", status = 0 },
+  { args = [], stdout = "Hello, world!\n", status = 0 },
+] }

@@ -23,12 +23,62 @@ fn lessonDirs() {
 }
 const DIRS = lessonDirs()
 
+# Bash solutions live as plain script files under tests/solutions/LESSON/. A
+# variant that is meant to be wrong is the same file with one piece of text
+# swapped, so the difference is easy to see. Swapping text that is not in the
+# file would test nothing, so that stops the run.
+const SOLUTIONS_DIR = "${sys.scriptDir()}/solutions"
+fn solutionText(rel) { return file.read(path.join(SOLUTIONS_DIR, rel)) }
+fn putFile(name, rel) { return "cat > " + name + " <<'DONE'\n" + solutionText(rel) + "DONE\n" }
+fn mutated(rel, from, to) {
+	var b = solutionText(rel)
+	if (!text.contains(b, from)) {
+		print("FAIL ${rel}: the text to change is not in the file: ${from}\n")
+		exit(1)
+	}
+	return text.replace(b, from, to)
+}
+fn putMut(name, rel, from, to) { return "cat > " + name + " <<'DONE'\n" + mutated(rel, from, to) + "DONE\n" }
+
 # A command that writes `body` (single-quoted, so nothing is expanded) to a file.
 fn put(body, name) { return "echo '" + body + "' > " + name }
 
 # Solutions mirror each lesson's solution.md. Alternates prove the check
 # accepts different valid methods.
 const SOLUTIONS = {
+	"bash-001": [
+		putFile("greet.sh", "bash-001/greet.sh") + "chmod 755 greet.sh",
+		putFile("greet.sh", "bash-001/greet.sh") + "chmod a+x greet.sh",
+	],
+	"bash-002": [
+		putFile("shout.sh", "bash-002/shout.sh"),
+	],
+	"bash-003": [
+		putFile("hasword.sh", "bash-003/hasword.sh"),
+	],
+	"bash-004": [
+		putFile("describe.sh", "bash-004/describe.sh"),
+	],
+	"bash-005": [
+		putFile("countdown.sh", "bash-005/countdown.sh") + putFile("sizes.sh", "bash-005/sizes.sh"),
+	],
+	"bash-006": [
+		putFile("convert.sh", "bash-006/convert.sh"),
+	],
+	"bash-007": [
+		putFile("scores.sh", "bash-007/scores.sh"),
+	],
+	"bash-008": [
+		putFile("sumfile.sh", "bash-008/sumfile.sh"),
+	],
+	"bash-009": [
+		"sed -i 's/total + i))\$/total + i)); done/; s/\\\$totl/\$total/; s/i < n/i <= n/g' report.sh",
+		putFile("report.sh", "bash-009/report.sh"),
+	],
+	"textools-002": [
+		"tail -n +2 sales.csv | cut -d, -f2 | sort -u > items.txt; tail -n +2 sales.csv | cut -d, -f1 | sort -u | tr a-z A-Z > regions.txt; tail -n +2 sales.csv | sort -t, -k3 -n -r | head -n 3 > top3.txt; grep apples sales.csv | cut -d, -f1,3 > apples.txt; tail -n +2 sales.csv | wc -l > count.txt",
+		"tail -n +2 sales.csv | cut -d, -f2 | sort | uniq > items.txt; tail -n +2 sales.csv | cut -d, -f1 | sort | uniq | tr '[:lower:]' '[:upper:]' > regions.txt; sort -t, -k3,3nr sales.csv | head -n 3 > top3.txt; cut -d, -f1,3 sales.csv | grep -n . > /dev/null; grep apples sales.csv | cut -d, -f1,3 > apples.txt; grep -vc '^region' sales.csv > count.txt",
+	],
 	"dksh-011": [
 		put('var items = ["Say hello", "Count to three", "Quit"]; while (true) { var choice = ui.menu(items, {title: "Main menu"}); if (choice == null) { break }; if (choice == 0) { print("Hello!\n") } else if (choice == 1) { for (i in 1..4) { print("${i}\n") } } else { if (ui.confirm("Really quit?")) { break } } }; print("Goodbye\n")', "launcher.dksh"),
 		put('var running = true; while (running) { var c = ui.menu(["Say hello", "Count to three", "Quit"], {title: "Main menu"}); if (c == 0) { print("Hello!\n") } else if (c == 1) { print("1\n2\n3\n") } else if (c == 2) { running = !ui.confirm("Really quit?") } else { running = false } }; print("Goodbye\n")', "launcher.dksh"),
@@ -151,6 +201,161 @@ print("${opts.prefix}${line}\n")' + "'",
 
 # Wrong attempts that must NOT pass every objective.
 const WRONG = {
+	"bash-001": [
+		"true",
+		putFile("greet.sh", "bash-001/greet.sh"),
+		putFile("greet.sh", "bash-001/greet.sh") + "chmod 777 greet.sh",
+		putFile("greet.sh", "bash-001/greet.sh") + "chmod 700 greet.sh",
+		putMut("greet.sh", "bash-001/greet.sh", '${1:-world}', '${1}') + "chmod 755 greet.sh",
+		putMut("greet.sh", "bash-001/greet.sh", 'Hello, ', 'hello, ') + "chmod 755 greet.sh",
+		putMut("greet.sh", "bash-001/greet.sh", 'echo "Hello', 'echo -n "Hello') + "chmod 755 greet.sh",
+		putMut("greet.sh", "bash-001/greet.sh", '"Hello, ${1:-world}!"', '"Hello, ${1:-world}!') + "chmod 755 greet.sh",
+		putFile("greet.sh", "bash-001/greet.sh") + "chmod 755 greet.sh; echo \"exit 3\" >> greet.sh",
+	],
+	"bash-002": [
+		"true",
+		putMut("shout.sh", "bash-002/shout.sh", 'shift $((OPTIND - 1))', 'true'),
+		putMut("shout.sh", "bash-002/shout.sh", 'line=${line^^}', 'line=$line'),
+		putMut("shout.sh", "bash-002/shout.sh", 'exit 2', 'exit 1'),
+		putMut("shout.sh", "bash-002/shout.sh", ' >&2', ''),
+		putMut("shout.sh", "bash-002/shout.sh", '*) usage ;;', '*) ;;'),
+		putMut("shout.sh", "bash-002/shout.sh", 'prefix=$OPTARG', 'prefix=""'),
+		putMut("shout.sh", "bash-002/shout.sh", '":up:"', '":u"'),
+		putMut("shout.sh", "bash-002/shout.sh", 'line="$*"', 'line="${1:-}"'),
+		putMut("shout.sh", "bash-002/shout.sh", "printf '%s%s\\n' \"\$prefix\" \"\$line\"", 'echo "$prefix$line"'),
+	],
+	"bash-003": [
+		"true",
+		putMut("hasword.sh", "bash-003/hasword.sh", '-q -F -- "$word"', '-q -- "$word"'),
+		putMut("hasword.sh", "bash-003/hasword.sh", '-q -F -- "$word"', '-q -F "$word"'),
+		putMut("hasword.sh", "bash-003/hasword.sh", '-q -F -- "$word"', '-q -i -F -- "$word"'),
+		putMut("hasword.sh", "bash-003/hasword.sh", '"$word" "$target"', '$word "$target"'),
+		putMut("hasword.sh", "bash-003/hasword.sh", 'echo "usage: hasword WORD FILE" >&2', 'echo "usage: hasword WORD FILE"'),
+		putMut("hasword.sh", "bash-003/hasword.sh", 'exit 2', 'exit 1'),
+		putMut("hasword.sh", "bash-003/hasword.sh", '  echo "not found"
+  exit 1', '  echo "not found"'),
+		putMut("hasword.sh", "bash-003/hasword.sh", '  echo "cannot search $target"
+  exit 3', '  echo "cannot search $target"
+  exit 1'),
+		putMut("hasword.sh", "bash-003/hasword.sh", '"$#" -ne 2', '"$#" -lt 2'),
+	],
+	"bash-004": [
+		"true",
+		putMut("describe.sh", "bash-004/describe.sh", '  echo "$p: missing"
+  exit 1', '  echo "$p: missing"
+  exit 0'),
+		putMut("describe.sh", "bash-004/describe.sh", 'name=${p##*/}', 'name=$p'),
+		putMut("describe.sh", "bash-004/describe.sh", 'folder, $n items', 'folder, $n files'),
+		putMut("describe.sh", "bash-004/describe.sh", 'echo "usage: describe PATH" >&2', 'echo "usage: describe PATH"'),
+		putMut("describe.sh", "bash-004/describe.sh", 'echo "$p: empty folder"', 'echo "$p: folder, 0 items"'),
+		putMut("describe.sh", "bash-004/describe.sh", '  if [ "$size" -eq 0 ]; then
+    echo "$p: empty file"
+  elif [[ $name == .* ]]; then
+    echo "$p: hidden file, $size bytes"', '  if [[ $name == .* ]]; then
+    echo "$p: hidden file, $size bytes"
+  elif [ "$size" -eq 0 ]; then
+    echo "$p: empty file"'),
+		putMut("describe.sh", "bash-004/describe.sh", '"$#" -ne 1', '"$#" -lt 1'),
+		putMut("describe.sh", "bash-004/describe.sh", 'hidden file', 'hidden'),
+	],
+	"bash-005": [
+		"true",
+		putMut("countdown.sh", "bash-005/countdown.sh", '-gt 0', '-ge 0') + putFile("sizes.sh", "bash-005/sizes.sh"),
+		putMut("countdown.sh", "bash-005/countdown.sh", 'n=$((n - 1))', 'n=$((n - 2))') + putFile("sizes.sh", "bash-005/sizes.sh"),
+		putMut("countdown.sh", "bash-005/countdown.sh", 'exit 2', 'exit 1') + putFile("sizes.sh", "bash-005/sizes.sh"),
+		putMut("countdown.sh", "bash-005/countdown.sh", 'echo "liftoff"', 'echo "lift off"') + putFile("sizes.sh", "bash-005/sizes.sh"),
+		putMut("countdown.sh", "bash-005/countdown.sh", 'while', 'if') + putFile("sizes.sh", "bash-005/sizes.sh"),
+		putFile("countdown.sh", "bash-005/countdown.sh") + putMut("sizes.sh", "bash-005/sizes.sh", 'shopt -s dotglob nullglob', 'shopt -s nullglob'),
+		putFile("countdown.sh", "bash-005/countdown.sh") + putMut("sizes.sh", "bash-005/sizes.sh", '  [ -f "$p" ] || continue
+', ''),
+		putFile("countdown.sh", "bash-005/countdown.sh") + putMut("sizes.sh", "bash-005/sizes.sh", 'count=$((count + 1))', 'count=1'),
+		putFile("countdown.sh", "bash-005/countdown.sh") + putMut("sizes.sh", "bash-005/sizes.sh", 'files"', 'file"'),
+		putFile("countdown.sh", "bash-005/countdown.sh") + putMut("sizes.sh", "bash-005/sizes.sh", 'exit 1', 'exit 0'),
+		putFile("countdown.sh", "bash-005/countdown.sh") + putMut("sizes.sh", "bash-005/sizes.sh", '[ ! -d "$dir" ]', '[ ! -e "$dir" ]'),
+		putFile("countdown.sh", "bash-005/countdown.sh") + putMut("sizes.sh", "bash-005/sizes.sh", '  echo "${p##*/}: $size"
+', ''),
+	],
+	"bash-006": [
+		"true",
+		putMut("convert.sh", "bash-006/convert.sh", '$(( $1 * 9 / 5 + 32 ))', '$(( $1 / 5 * 9 + 32 ))'),
+		putMut("convert.sh", "bash-006/convert.sh", 'if [ "$x" -gt "$best" ]', 'if [ "$x" -lt "$best" ]'),
+		putMut("convert.sh", "bash-006/convert.sh", 'if [ "$x" -lt "$best" ]; then best=$x; fi
+  done
+  echo "$best"
+}
+if', 'if [ "$x" -gt "$best" ]; then best=$x; fi
+  done
+  echo "$best"
+}
+if'),
+		putMut("convert.sh", "bash-006/convert.sh", 'exit 2', 'exit 1'),
+		putMut("convert.sh", "bash-006/convert.sh", ' >&2', ''),
+		putMut("convert.sh", "bash-006/convert.sh", 'hottest: ', 'highest: '),
+		putMut("convert.sh", "bash-006/convert.sh", '"${c}C = $(toF "$c")F"', '"${c}C = $(toF "$c")F "'),
+		putMut("convert.sh", "bash-006/convert.sh", '+ 32 ))', '+ 31 ))'),
+	],
+	"bash-007": [
+		"true",
+		putMut("scores.sh", "bash-007/scores.sh", '-gt "$best_score"', '-ge "$best_score"'),
+		putMut("scores.sh", "bash-007/scores.sh", '  read -r row <<< "$line"
+', '  row=$line
+'),
+		putMut("scores.sh", "bash-007/scores.sh", '  read -r name <<< "$name"
+  read -r score <<< "$score"
+', ''),
+		putMut("scores.sh", "bash-007/scores.sh", ' || [ -n "$line" ]', ''),
+		putMut("scores.sh", "bash-007/scores.sh", 'exit 2', 'exit 1'),
+		putMut("scores.sh", "bash-007/scores.sh", ' >&2', ''),
+		putMut("scores.sh", "bash-007/scores.sh", '[ ! -f "$source" ]', '[ ! -e "$source" ]'),
+		putMut("scores.sh", "bash-007/scores.sh", '$((total / count))', '$((total / (count + 1)))'),
+		putMut("scores.sh", "bash-007/scores.sh", '  echo "no scores"
+  exit 1', '  echo "no scores"'),
+		putMut("scores.sh", "bash-007/scores.sh", '"$#" -gt 1', '"$#" -gt 2'),
+		putMut("scores.sh", "bash-007/scores.sh", 'source=/dev/stdin', 'source=scores.csv'),
+		putMut("scores.sh", "bash-007/scores.sh", ' || [[ $row == \#* ]]', ''),
+	],
+	"bash-008": [
+		"true",
+		putMut("sumfile.sh", "bash-008/sumfile.sh", "trap 'echo \"end of report\"' EXIT
+", ''),
+		putMut("sumfile.sh", "bash-008/sumfile.sh", '  echo "$target: cannot read"
+  exit 1', '  echo "$target: cannot read"'),
+		putMut("sumfile.sh", "bash-008/sumfile.sh", "trap 'echo \"end of report\"' EXIT
+if [ ! -f", 'if [ ! -f'),
+		putMut("sumfile.sh", "bash-008/sumfile.sh", 'skipped=$((skipped + 1))', 'skipped=$((skipped + 2))'),
+		putMut("sumfile.sh", "bash-008/sumfile.sh", 'exit 2', 'exit 1'),
+		putMut("sumfile.sh", "bash-008/sumfile.sh", ' >&2', ''),
+		putMut("sumfile.sh", "bash-008/sumfile.sh", '  read -r row <<< "$line"
+', '  row=$line
+'),
+		putMut("sumfile.sh", "bash-008/sumfile.sh", '  n=$((n + 1))
+', ''),
+		putMut("sumfile.sh", "bash-008/sumfile.sh", '[ ! -f "$target" ] || [ ! -r "$target" ]', '[ ! -r "$target" ]'),
+		putMut("sumfile.sh", "bash-008/sumfile.sh", '^-?[0-9]+$', '^[0-9]+$'),
+		putMut("sumfile.sh", "bash-008/sumfile.sh", '  [ -z "$row" ] && continue
+', ''),
+	],
+	"bash-009": [
+		"true",
+		"sed -i 's/total + i))\$/total + i)); done/' report.sh",
+		"sed -i 's/total + i))\$/total + i)); done/; s/\\\$totl/\$total/' report.sh",
+		"sed -i 's/total + i))\$/total + i)); done/; s/i < n/i <= n/g' report.sh",
+		"sed -i 's/\\\$totl/\$total/; s/i < n/i <= n/g' report.sh",
+		"sed -i 's/total + i))\$/total + i)); done/; s/\\\$totl/\$total/; s/i < n/i <= n + 1/g' report.sh",
+		"printf 'sum: 6\\nsquares: 1 4 9\\n' > report.sh",
+	],
+	"textools-002": [
+		"true",
+		"cut -d, -f2 sales.csv | sort -u > items.txt; tail -n +2 sales.csv | cut -d, -f1 | sort -u | tr a-z A-Z > regions.txt; tail -n +2 sales.csv | sort -t, -k3 -n -r | head -n 3 > top3.txt; grep apples sales.csv | cut -d, -f1,3 > apples.txt; tail -n +2 sales.csv | wc -l > count.txt",
+		"tail -n +2 sales.csv | cut -d, -f2 | sort > items.txt; tail -n +2 sales.csv | cut -d, -f1 | sort -u | tr a-z A-Z > regions.txt; tail -n +2 sales.csv | sort -t, -k3 -n -r | head -n 3 > top3.txt; grep apples sales.csv | cut -d, -f1,3 > apples.txt; tail -n +2 sales.csv | wc -l > count.txt",
+		"tail -n +2 sales.csv | cut -d, -f2 | sort -u > items.txt; tail -n +2 sales.csv | cut -d, -f1 | sort -u | cat > regions.txt; tail -n +2 sales.csv | sort -t, -k3 -n -r | head -n 3 > top3.txt; grep apples sales.csv | cut -d, -f1,3 > apples.txt; tail -n +2 sales.csv | wc -l > count.txt",
+		"tail -n +2 sales.csv | cut -d, -f2 | sort -u > items.txt; tail -n +2 sales.csv | cut -d, -f1 | sort -u | tr a-z A-Z > regions.txt; tail -n +2 sales.csv | sort -t, -k3 -r | head -n 3 > top3.txt; grep apples sales.csv | cut -d, -f1,3 > apples.txt; tail -n +2 sales.csv | wc -l > count.txt",
+		"tail -n +2 sales.csv | cut -d, -f2 | sort -u > items.txt; tail -n +2 sales.csv | cut -d, -f1 | sort -u | tr a-z A-Z > regions.txt; tail -n +2 sales.csv | sort -t, -k3 -n | head -n 3 > top3.txt; grep apples sales.csv | cut -d, -f1,3 > apples.txt; tail -n +2 sales.csv | wc -l > count.txt",
+		"tail -n +2 sales.csv | cut -d, -f2 | sort -u > items.txt; tail -n +2 sales.csv | cut -d, -f1 | sort -u | tr a-z A-Z > regions.txt; tail -n +2 sales.csv | sort -t, -k3 -n -r | head -n 2 > top3.txt; grep apples sales.csv | cut -d, -f1,3 > apples.txt; tail -n +2 sales.csv | wc -l > count.txt",
+		"tail -n +2 sales.csv | cut -d, -f2 | sort -u > items.txt; tail -n +2 sales.csv | cut -d, -f1 | sort -u | tr a-z A-Z > regions.txt; tail -n +2 sales.csv | sort -t, -k3 -n -r | head -n 3 > top3.txt; grep apples sales.csv | cut -d, -f1 > apples.txt; tail -n +2 sales.csv | wc -l > count.txt",
+		"tail -n +2 sales.csv | cut -d, -f2 | sort -u > items.txt; tail -n +2 sales.csv | cut -d, -f1 | sort -u | tr a-z A-Z > regions.txt; tail -n +2 sales.csv | sort -t, -k3 -n -r | head -n 3 > top3.txt; grep apples sales.csv | cut -d, -f1,3 > apples.txt; wc -l < sales.csv > count.txt",
+		"tail -n +2 sales.csv | cut -d, -f2 | sort -u > items.txt; tail -n +2 sales.csv | cut -d, -f1 | sort -u | tr a-z A-Z > regions.txt; tail -n +2 sales.csv | sort -k3 -n -r | head -n 3 > top3.txt; grep apples sales.csv | cut -d, -f1,3 > apples.txt; tail -n +2 sales.csv | wc -l > count.txt",
+	],
 	"dksh-011": [
 		"true",
 		put('var items = ["Say hello", "Count to three", "Quit"]; while (true) { var choice = ui.menu(items, {title: "Menu"}); if (choice == null) { break }; if (choice == 0) { print("Hello!\n") } else if (choice == 1) { for (i in 1..4) { print("${i}\n") } } else { if (ui.confirm("Really quit?")) { break } } }; print("Goodbye\n")', "launcher.dksh"),

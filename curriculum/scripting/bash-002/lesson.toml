@@ -1,0 +1,61 @@
+schema_version = 3
+
+[lesson]
+id = "bash-002"
+title = "Script arguments and options"
+category = "scripting"
+revision = 1
+difficulty = 2
+xp = 150
+estimated_minutes = 30
+shells = ["bash"]
+prerequisites = ["bash-001"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+
+[[objectives]]
+id = "syntax-ok"
+description = "shout.sh exists and has no syntax errors."
+check = { type = "script_syntax", path = "shout.sh", shell = "bash" }
+
+[[objectives]]
+id = "words"
+description = "shout.sh prints its words on one line, and -u makes them capital letters."
+check = { type = "script_run", path = "shout.sh", shell = "bash", cases = [
+  { args = ["hello", "world"], stdout = "hello world\n", status = 0 },
+  { args = ["-u", "hello", "world"], stdout = "HELLO WORLD\n", status = 0 },
+  { args = ["-u", "quiet", "please"], stdout = "QUIET PLEASE\n", status = 0 },
+  { args = ["one"], stdout = "one\n", status = 0 },
+] }
+
+[[objectives]]
+id = "prefix"
+description = "-p TEXT puts TEXT in front of the line, and -u does not change the prefix. Options may be joined, as in -up TEXT."
+check = { type = "script_run", path = "shout.sh", shell = "bash", cases = [
+  { args = ["-p", ">> ", "hi"], stdout = ">> hi\n", status = 0 },
+  { args = ["-u", "-p", "Log: ", "disk", "full"], stdout = "Log: DISK FULL\n", status = 0 },
+  { args = ["-up", "note:", "a", "b"], stdout = "note:A B\n", status = 0 },
+  { args = ["-p", "note:", "a", "b"], stdout = "note:a b\n", status = 0 },
+] }
+
+[[objectives]]
+id = "double-dash"
+description = "A lone -- ends the options: what follows is plain words, even a word such as -u."
+check = { type = "script_run", path = "shout.sh", shell = "bash", cases = [
+  { args = ["--", "-u"], stdout = "-u\n", status = 0 },
+  { args = ["--", "-n"], stdout = "-n\n", status = 0 },
+  { args = ["-u", "--", "-u", "x"], stdout = "-U X\n", status = 0 },
+] }
+
+[[objectives]]
+id = "bad-options"
+description = "An option the script does not know, or -p with no value, makes the script print nothing on standard output and exit with status 2."
+check = { type = "script_run", path = "shout.sh", shell = "bash", cases = [
+  { args = ["-x"], stdout = "", status = 2 },
+  { args = ["-p"], stdout = "", status = 2 },
+  { args = ["--upper", "hi"], stdout = "", status = 2 },
+] }

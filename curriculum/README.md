@@ -41,6 +41,7 @@ redirection-001, find-001, then permissions-001 and -002.
 | textools-001 | Sort, unique and count | redirection-001 | bash, dksh | draft |
 | viewing-001 | Peek at long files | redirection-001 | bash, dksh | draft; head, tail, wc -l, picking one line |
 | grep-001 | Search inside files | viewing-001 | bash, dksh | draft; grep -i, -v, -c, -rl (checked with ugrep 7.8 as grep) |
+| textools-002 | Columns: cut, tr and sorting by a field | textools-001 | bash, dksh | draft; cut -d -f, tr, sort -t -k -n -r (checked with GNU coreutils) |
 
 ## scripting (DKSH track first)
 
@@ -61,6 +62,15 @@ lessons come first. Bash scripting lessons are planned and not written yet.
 | dksh-008 | When things go wrong: try, catch, finally | dksh-007 | dksh | draft; schema 3 |
 | dksh-010 | Finding and fixing bugs | dksh-008 | dksh | draft; schema 3 |
 | dksh-011 | A menu for your script: the ui library | dksh-010 | dksh | draft; schema 3 |
+| bash-001 | Your first Bash script | redirection-001 | bash | draft; schema 3, adds a `file_mode` check on the script |
+| bash-002 | Script arguments and options | bash-001 | bash | draft; schema 3 (`getopts`; short options only) |
+| bash-003 | Exit status: telling the shell how it went | bash-002 | bash | draft; schema 3 |
+| bash-004 | Making decisions in a script | bash-003 | bash | draft; schema 3 |
+| bash-005 | Lists and loops | bash-004 | bash | draft; schema 3 (glob order is the C locale's, which is what the lab uses) |
+| bash-006 | Functions: naming a piece of work | bash-005 | bash | draft; schema 3 |
+| bash-007 | Reading input and files | bash-006 | bash | draft; schema 3 |
+| bash-008 | When things go wrong: set -e, traps and checks | bash-007 | bash | draft; schema 3 |
+| bash-009 | Finding and fixing bugs | bash-008 | bash | draft; schema 3 |
 
 Planned next in this track: arguments and exit status, conditionals, loops,
 functions, reading input, errors and debugging; then the same topics for Bash.

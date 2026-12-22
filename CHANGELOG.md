@@ -28,6 +28,9 @@
 - dksh-008 "When things go wrong: try, catch, finally" (`try`/`catch`/`finally`, error classes, `error()`).
 - dksh-010 "Finding and fixing bugs" (`dksh -n`, `--explain`, `-x`, `printErr`, a broken script to repair).
 - dksh-011 "A menu for your script: the ui library" (`ui.menu`, `ui.confirm`, `ui.input`, `ui.view`; tested through the text-level fallback).
+- Bash scripting track (path "Scripting with Bash"), bash-001 to bash-009, as separate lessons from the DKSH track: first script and `chmod`, `getopts`, `$?` and `exit`, `[ ]`/`[[ ]]`/`case`, loops and globs, functions with `local`, `while read`, `set -euo pipefail` and `trap`, and `bash -n`/`-x`/`-u`. Each has a hands-on script checked by running it, and a verified solution plus deliberately wrong versions.
+- textools-002 "Columns: cut, tr and sorting by a field" (a fifth text lesson, checked by the contents of five output files).
+- dksh-009 is reserved for a lesson on `dksh --test`; it needs a decision first (see the notes in docs/SCRIPT-VALIDATION-PROPOSAL.md).
 
 - Proposal (not implemented, not approved): docs/SCRIPT-VALIDATION-PROPOSAL.md,
   a data-only way to check learners' scripts by running them in a separate judge

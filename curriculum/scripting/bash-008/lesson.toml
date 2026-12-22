@@ -1,0 +1,63 @@
+schema_version = 3
+
+[lesson]
+id = "bash-008"
+title = "When things go wrong: set -e, traps and checks"
+category = "scripting"
+revision = 1
+difficulty = 4
+xp = 225
+estimated_minutes = 45
+shells = ["bash"]
+prerequisites = ["bash-007"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+
+[[fixtures]]
+source = "numbers.txt"
+path = "numbers.txt"
+mode = "0644"
+
+[[fixtures]]
+source = "clean.txt"
+path = "clean.txt"
+mode = "0644"
+
+[[objectives]]
+id = "syntax-ok"
+description = "sumfile.sh exists and has no syntax errors."
+check = { type = "script_syntax", path = "sumfile.sh", shell = "bash" }
+
+[[objectives]]
+id = "clean"
+description = "For a file of whole numbers, one per line, sumfile.sh prints sum, skipped and then end of report."
+check = { type = "script_run", path = "sumfile.sh", shell = "bash", cases = [
+  { args = ["clean.txt"], stdout = "sum: 6\nskipped: 0\nend of report\n", status = 0 },
+] }
+
+[[objectives]]
+id = "bad-lines"
+description = "A line that is not a whole number is reported as line N: not a number, counted as skipped, and the rest of the file is still added up. Blank lines (even ones with only spaces) are ignored but still count in the line numbers. Spaces around a number are fine."
+check = { type = "script_run", path = "sumfile.sh", shell = "bash", cases = [
+  { args = ["numbers.txt"], stdout = "line 3: not a number\nline 6: not a number\nline 8: not a number\nsum: 29\nskipped: 3\nend of report\n", status = 0 },
+] }
+
+[[objectives]]
+id = "unreadable"
+description = "A file that cannot be read (missing, or a folder) prints FILE: cannot read, then end of report, and the script exits with status 1."
+check = { type = "script_run", path = "sumfile.sh", shell = "bash", cases = [
+  { args = ["nope.txt"], stdout = "nope.txt: cannot read\nend of report\n", status = 1 },
+  { args = ["."], stdout = ".: cannot read\nend of report\n", status = 1 },
+] }
+
+[[objectives]]
+id = "usage"
+description = "Without exactly one argument it prints nothing on standard output and exits with status 2."
+check = { type = "script_run", path = "sumfile.sh", shell = "bash", cases = [
+  { args = [], stdout = "", status = 2 },
+  { args = ["clean.txt", "numbers.txt"], stdout = "", status = 2 },
+] }

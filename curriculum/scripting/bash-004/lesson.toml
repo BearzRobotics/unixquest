@@ -1,0 +1,92 @@
+schema_version = 3
+
+[lesson]
+id = "bash-004"
+title = "Making decisions in a script"
+category = "scripting"
+revision = 1
+difficulty = 3
+xp = 175
+estimated_minutes = 35
+shells = ["bash"]
+prerequisites = ["bash-003"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+
+[[fixtures]]
+source = "notes.txt"
+path = "notes.txt"
+mode = "0644"
+
+[[fixtures]]
+source = "empty.txt"
+path = "empty.txt"
+mode = "0644"
+
+[[fixtures]]
+source = "a.txt"
+path = "docs/a.txt"
+mode = "0644"
+
+[[fixtures]]
+source = "b.txt"
+path = "docs/b.txt"
+mode = "0644"
+
+[[fixtures]]
+source = "secret.txt"
+path = ".secret"
+mode = "0644"
+
+[[fixtures]]
+source = "dot-empty.txt"
+path = ".nothing"
+mode = "0644"
+
+[[directories]]
+path = "empty-dir"
+mode = "0755"
+
+[[objectives]]
+id = "syntax-ok"
+description = "describe.sh exists and has no syntax errors."
+check = { type = "script_syntax", path = "describe.sh", shell = "bash" }
+
+[[objectives]]
+id = "files"
+description = "For a file, describe.sh prints PATH: file, N bytes, or PATH: empty file when it has no bytes."
+check = { type = "script_run", path = "describe.sh", shell = "bash", cases = [
+  { args = ["notes.txt"], stdout = "notes.txt: file, 12 bytes\n", status = 0 },
+  { args = ["docs/a.txt"], stdout = "docs/a.txt: file, 2 bytes\n", status = 0 },
+  { args = ["empty.txt"], stdout = "empty.txt: empty file\n", status = 0 },
+  { args = ["./notes.txt"], stdout = "./notes.txt: file, 12 bytes\n", status = 0 },
+] }
+
+[[objectives]]
+id = "hidden"
+description = "A file whose name starts with a dot is called a hidden file: PATH: hidden file, N bytes. A hidden file with no bytes is still an empty file. Only the last part of the path is the name, so ./notes.txt is not hidden."
+check = { type = "script_run", path = "describe.sh", shell = "bash", cases = [
+  { args = [".secret"], stdout = ".secret: hidden file, 4 bytes\n", status = 0 },
+  { args = [".nothing"], stdout = ".nothing: empty file\n", status = 0 },
+] }
+
+[[objectives]]
+id = "folders"
+description = "For a folder, describe.sh prints PATH: folder, N items, or PATH: empty folder."
+check = { type = "script_run", path = "describe.sh", shell = "bash", cases = [
+  { args = ["docs"], stdout = "docs: folder, 2 items\n", status = 0 },
+  { args = ["empty-dir"], stdout = "empty-dir: empty folder\n", status = 0 },
+] }
+
+[[objectives]]
+id = "missing-and-usage"
+description = "A path that does not exist prints PATH: missing and exits with status 1. Without exactly one argument, nothing is printed on standard output and the status is 2."
+check = { type = "script_run", path = "describe.sh", shell = "bash", cases = [
+  { args = ["nothing"], stdout = "nothing: missing\n", status = 1 },
+  { args = [], stdout = "", status = 2 },
+  { args = ["notes.txt", "docs"], stdout = "", status = 2 },
+] }

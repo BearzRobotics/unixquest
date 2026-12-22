@@ -1,0 +1,48 @@
+schema_version = 1
+
+[lesson]
+id = "textools-002"
+title = "Columns: cut, tr and sorting by a field"
+category = "text"
+revision = 1
+difficulty = 3
+xp = 125
+estimated_minutes = 30
+shells = ["bash", "dksh"]
+prerequisites = ["textools-001"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+
+[[fixtures]]
+source = "sales.csv"
+path = "sales.csv"
+mode = "0644"
+
+[[objectives]]
+id = "items"
+description = "Save the different items sold, each once, in alphabetical order, in items.txt (do not include the header word item)."
+check = { type = "file_contents", path = "items.txt", text = "apples\npears\nplums\n" }
+
+[[objectives]]
+id = "regions"
+description = "Save the different regions, each once, in alphabetical order and in CAPITAL LETTERS, in regions.txt (no header)."
+check = { type = "file_contents", path = "regions.txt", text = "EAST\nNORTH\nSOUTH\nWEST\n" }
+
+[[objectives]]
+id = "top-three"
+description = "Save the three rows with the biggest quantity, biggest first, with every column unchanged, in top3.txt (no header)."
+check = { type = "file_contents", path = "top3.txt", text = "west,plums,20\nnorth,apples,12\nnorth,pears,9\n" }
+
+[[objectives]]
+id = "apples"
+description = "For every row about apples, in the order of the file, save only the region and the quantity, separated by a comma, in apples.txt."
+check = { type = "file_contents", path = "apples.txt", text = "north,12\neast,5\nsouth,3\n" }
+
+[[objectives]]
+id = "row-count"
+description = "Save how many data rows there are (not counting the header) in count.txt."
+check = { type = "file_contents", path = "count.txt", text = "6\n" }
