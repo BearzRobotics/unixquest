@@ -1,0 +1,50 @@
+schema_version = 3
+
+[lesson]
+id = "dksh-002"
+title = "Script arguments and options"
+category = "scripting"
+revision = 1
+difficulty = 2
+xp = 150
+estimated_minutes = 30
+shells = ["dksh"]
+prerequisites = ["dksh-001"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+
+[[objectives]]
+id = "syntax-ok"
+description = "shout.dksh exists and has no syntax errors."
+check = { type = "script_syntax", path = "shout.dksh", shell = "dksh" }
+
+[[objectives]]
+id = "words"
+description = "shout.dksh prints its words on one line, and --upper (-u) makes them capital letters."
+check = { type = "script_run", path = "shout.dksh", shell = "dksh", cases = [
+  { args = ["hello", "world"], stdout = "hello world\n", status = 0 },
+  { args = ["-u", "hello", "world"], stdout = "HELLO WORLD\n", status = 0 },
+  { args = ["--upper", "quiet", "please"], stdout = "QUIET PLEASE\n", status = 0 },
+  { args = ["one"], stdout = "one\n", status = 0 },
+] }
+
+[[objectives]]
+id = "prefix"
+description = "--prefix TEXT (-p TEXT) puts TEXT in front of the line, and --upper does not change the prefix."
+check = { type = "script_run", path = "shout.dksh", shell = "dksh", cases = [
+  { args = ["--prefix", ">> ", "hi"], stdout = ">> hi\n", status = 0 },
+  { args = ["-u", "-p", "Log: ", "disk", "full"], stdout = "Log: DISK FULL\n", status = 0 },
+  { args = ["--prefix=note:", "a", "b"], stdout = "note:a b\n", status = 0 },
+] }
+
+[[objectives]]
+id = "bad-options"
+description = "An option the script does not know, or an option missing its value, stops the script with exit status 2 and prints nothing on standard output."
+check = { type = "script_run", path = "shout.dksh", shell = "dksh", cases = [
+  { args = ["--bogus"], stdout = "", status = 2 },
+  { args = ["-p"], stdout = "", status = 2 },
+] }

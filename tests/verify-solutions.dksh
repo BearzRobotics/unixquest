@@ -29,6 +29,16 @@ fn put(body, name) { return "echo '" + body + "' > " + name }
 # Solutions mirror each lesson's solution.md. Alternates prove the check
 # accepts different valid methods.
 const SOLUTIONS = {
+	"dksh-002": [
+		put('var opts = cli.parse({"upper": {"type": "bool", "short": "u"}, "prefix": {"type": "string", "short": "p", "default": ""}}, {"about": "x"}); var line = text.join(opts.args, " "); if (opts.upper) { line = text.upper(line) }; print("${opts.prefix}${line}\n")', "shout.dksh"),
+		"cat > shout.dksh <<< '" + 'var opts = cli.parse({
+  "upper": {"type": "bool", "short": "u", "help": "use capital letters"},
+  "prefix": {"type": "string", "short": "p", "default": "", "help": "text to put in front"},
+}, {"about": "Prints its words on one line."})
+var line = text.join(opts.args, " ")
+if (opts.upper) { line = text.upper(line) }
+print("${opts.prefix}${line}\n")' + "'",
+	],
 	"dksh-001": [
 		put('var name = "world"; if (len(args) > 0) { name = args[0] }; print("Hello, ${name}!\n")', "greet.dksh"),
 		put('if (len(args) > 0) { print("Hello, ${args[0]}!\n") } else { print("Hello, world!\n") }', "greet.dksh"),
@@ -104,6 +114,18 @@ const SOLUTIONS = {
 
 # Wrong attempts that must NOT pass every objective.
 const WRONG = {
+	"dksh-002": [
+		"true",
+		put('print("hello world\n")', "shout.dksh"),
+		put('var opts = cli.parse({"upper": {"type": "bool", "short": "u"}, "prefix": {"type": "string", "short": "p", "default": ""}}, {"about": "x"}); var line = text.join(opts.args, " "); print("${opts.prefix}${line}\n")', "shout.dksh"),
+		put('var opts = cli.parse({"upper": {"type": "bool", "short": "u"}, "prefix": {"type": "string", "short": "p", "default": ""}}, {"about": "x"}); var line = text.join(opts.args, " "); if (opts.upper) { line = text.upper(line) }; print("${line}\n")', "shout.dksh"),
+		put('var opts = cli.parse({"upper": {"type": "bool", "short": "u"}, "prefix": {"type": "string", "short": "p", "default": ""}}, {"about": "x"}); var line = text.join(opts.args, " "); if (opts.upper) { line = text.upper(line) }; print(text.upper("${opts.prefix}${line}") + "\n")', "shout.dksh"),
+		put('var opts = cli.parse({"upper": {"type": "bool", "short": "u"}, "prefix": {"type": "string", "short": "p", "default": ""}}, {"about": "x"}); var line = text.join(opts.args, " "); if (opts.upper) { line = text.upper(line) }; print("${opts.prefix}${line}")', "shout.dksh"),
+		put('var line = text.join(args, " "); print("${line}\n")', "shout.dksh"),
+		put('var opts = cli.parse({"upper": {"type": "bool", "short": "u"}, "prefix": {"type": "string", "short": "p", "default": ""}}, {"about": "x"}); var line = text.join(opts.args, " "); if (opts.upper) { line = text.upper(line) }; print("${opts.prefix}${line}\n"', "shout.dksh"),
+		put('var opts = cli.parse({"upper": {"type": "bool", "short": "u"}, "prefix": {"type": "string", "short": "p", "default": ""}}, {"about": "x"}); var line = text.join(opts.args, " "); if (opts.upper) { line = text.upper(line) }; print("${opts.prefix}${line}\n"); exit(1)', "shout.dksh"),
+		put('var opts = cli.parse({"upper": {"type": "bool", "short": "u"}, "prefix": {"type": "string", "short": "p", "default": ""}}, {"about": "x"}); var line = text.join(opts.args, ","); if (opts.upper) { line = text.upper(line) }; print("${opts.prefix}${line}\n")', "shout.dksh"),
+	],
 	"dksh-001": [
 		"true",
 		put('print("Hello, world!\n")', "greet.dksh"),
