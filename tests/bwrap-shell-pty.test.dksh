@@ -101,7 +101,7 @@ test "the lab shell sees an empty world: clean environment, limits, no network, 
 		var top = file.tempDir()
 		var canary = path.join(top, "canary.txt")
 		file.write(canary, "precious")
-		var cmds = "env | cut -d= -f1 | sort > envnames.txt; ulimit -v > ulv.txt; ulimit -f > ulf.txt; ulimit -c > ulc.txt; ulimit -u > ulu.txt; ls / > rootls.txt; tail -n +3 /proc/net/dev | cut -d: -f1 | tr -d ' ' | grep -v -E '^(lo|sit0|tunl0|ip6tnl0|gre0|gretap0|erspan0|ip6gre0|ip_vti0)$' | wc -l > netlines.txt; cat ${canary} > leak.txt 2> leakerr.txt; ls /home /etc /stuff > hostdirs.txt 2>&1; id -u > uid.txt; exit\\n"
+		var cmds = "env | cut -d= -f1 | sort > envnames.txt; ulimit -v > ulv.txt; ulimit -f > ulf.txt; ulimit -c > ulc.txt; ulimit -u > ulu.txt; ls / > rootls.txt; ls -R /etc > etcls.txt 2>&1; tail -n +3 /proc/net/dev | cut -d: -f1 | tr -d ' ' | grep -v -E '^(lo|sit0|tunl0|ip6tnl0|gre0|gretap0|erspan0|ip6gre0|ip_vti0)$' | wc -l > netlines.txt; cat ${canary} > leak.txt 2> leakerr.txt; ls /home /etc /stuff > hostdirs.txt 2>&1; id -u > uid.txt; exit\\n"
 		var m = drive(path.join(top, "labs"), "bash", [[1.5, cmds]])
 		assert(m.result.ended == "exit", "${json.stringify(m.result)}\n${m.raw}")
 		var names = text.lines(json.parse(m.files["envnames.txt"]))
@@ -115,7 +115,9 @@ test "the lab shell sees an empty world: clean environment, limits, no network, 
 		var ulu = text.trim(json.parse(m.files["ulu.txt"]))
 		assert(regex('^[0-9]+$').test(ulu) && int(ulu) > 0, "process limit is ${ulu}")
 		var rootls = text.lines(json.parse(m.files["rootls.txt"]))
-		for (n in rootls) { if (n != "") { assert(list.contains(["bin", "dev", "lib", "lib64", "proc", "tmp", "usr", "work"], n), "unexpected top-level entry ${n}") } }
+		for (n in rootls) { if (n != "") { assert(list.contains(["bin", "dev", "etc", "lib", "lib64", "proc", "tmp", "usr", "work"], n), "unexpected top-level entry ${n}") } }
+		# /etc exists only for the awk link (some distros point /usr/bin/awk into /etc/alternatives)
+		for (n in text.lines(json.parse(m.files["etcls.txt"]))) { if (n != "" && !text.startsWith(n, "ls: ")) { assert(list.contains(["/etc:", "alternatives", "/etc/alternatives:", "awk"], n), "unexpected entry under /etc: ${n}") } }
 		assert(text.trim(json.parse(m.files["netlines.txt"])) == "0", "real network interfaces visible: ${m.files["netlines.txt"]}")
 		assert(json.parse(m.files["leak.txt"]) == "", "the host canary was readable")
 		assert(text.contains(json.parse(m.files["leakerr.txt"]), "No such file"))

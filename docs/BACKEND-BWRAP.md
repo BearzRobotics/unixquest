@@ -305,3 +305,12 @@ Findings on FenrirOS:
    affects only the tests; running `unixquest` from your own shell is unaffected.
    A dksh dev build (alpha.6) was not needed for the fix.
 3. SELinux did not block the sandbox.
+
+## The awk link (2026-12-21)
+
+On some distros `/usr/bin/awk` is a link to `/etc/alternatives/awk`, and the lab has no `/etc`,
+so `awk` was "not found" in the lab. `bwrap.toolLinkArgs()` checks the host: when the link leaves
+`/usr` but resolves to a file inside `/usr`, the sandbox gets a read-only link at the same
+place (`--symlink /usr/bin/gawk /etc/alternatives/awk`). The only visible effect is a folder
+`/etc` holding just `alternatives/awk`. Nothing from the host `/etc` is exposed. Where
+`awk` is a plain link inside `/usr`, no link is added and `/etc` does not exist.
