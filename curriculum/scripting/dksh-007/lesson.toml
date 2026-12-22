@@ -1,0 +1,61 @@
+schema_version = 3
+
+[lesson]
+id = "dksh-007"
+title = "Reading input and files"
+category = "scripting"
+revision = 1
+difficulty = 3
+xp = 225
+estimated_minutes = 45
+shells = ["dksh"]
+prerequisites = ["dksh-006"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+
+[[fixtures]]
+source = "scores.csv"
+path = "scores.csv"
+mode = "0644"
+
+[[objectives]]
+id = "syntax-ok"
+description = "scores.dksh exists and has no syntax errors."
+check = { type = "script_syntax", path = "scores.dksh", shell = "dksh" }
+
+[[objectives]]
+id = "stdin"
+description = "With no argument, scores.dksh reads lines like name,score from standard input and prints NAME: SCORE for each, then count, average (whole number) and best (the first of any tie)."
+check = { type = "script_run", path = "scores.dksh", shell = "dksh", cases = [
+  { args = [], stdin = "ada,90\nbob,72\ncy,85\n", stdout = "ada: 90\nbob: 72\ncy: 85\ncount: 3\naverage: 82\nbest: ada (90)\n", status = 0 },
+  { args = [], stdin = "q,5\n", stdout = "q: 5\ncount: 1\naverage: 5\nbest: q (5)\n", status = 0 },
+] }
+
+[[objectives]]
+id = "tidy"
+description = "Blank lines (even ones with only spaces) and lines starting with # (even after spaces) are ignored, spaces around names and scores are removed, and a last line without a line break still counts."
+check = { type = "script_run", path = "scores.dksh", shell = "dksh", cases = [
+  { args = [], stdin = "# header\n\n   \n  # note\n  Dee , 70 \nEli,70\nfay, 65", stdout = "Dee: 70\nEli: 70\nfay: 65\ncount: 3\naverage: 68\nbest: Dee (70)\n", status = 0 },
+] }
+
+[[objectives]]
+id = "file"
+description = "With a file name as its argument it reads that file instead. A name that is not a file prints NAME: not a file and exits with status 1."
+check = { type = "script_run", path = "scores.dksh", shell = "dksh", cases = [
+  { args = ["scores.csv"], stdout = "mia: 88\nnoah: 92\nzoe: 92\ncount: 3\naverage: 90\nbest: noah (92)\n", status = 0 },
+  { args = ["nope.csv"], stdout = "nope.csv: not a file\n", status = 1 },
+  { args = ["."], stdout = ".: not a file\n", status = 1 },
+] }
+
+[[objectives]]
+id = "empty-and-usage"
+description = "With no scores at all it prints no scores and exits with status 1. With more than one argument it prints nothing on standard output and exits with status 2."
+check = { type = "script_run", path = "scores.dksh", shell = "dksh", cases = [
+  { args = [], stdin = "", stdout = "no scores\n", status = 1 },
+  { args = [], stdin = "# nothing here\n\n", stdout = "no scores\n", status = 1 },
+  { args = ["a", "b"], stdout = "", status = 2 },
+] }
