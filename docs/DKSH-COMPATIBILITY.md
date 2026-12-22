@@ -12,6 +12,12 @@ working on both until the minimum is raised on purpose; nothing in unixquest use
 the alpha.6-only functions yet. The text below was measured on alpha.5 unless it
 says otherwise.
 
+Decision 2026-12-21: the minimum supported dksh is `0.16.0-alpha.6`. `bin/unixquest`
+calls `sys.requires("0.16.0-alpha.6")`; on alpha.5 that call fails with an
+unknown-function error, which is the documented behaviour upstream. The library
+modules under `src/` still avoid alpha.6-only functions, so the test suites keep
+running on alpha.5 (the FenrirOS machine).
+
 Update 2026-12-21 (later): the full suite (`tests/run-tests.sh`) also passes on the FenrirOS
 test machine (Linux with SELinux, musl, Bash 5.3.0, bubblewrap 0.13.1) with the
 installed alpha.5, and again with the published alpha.6 musl release binary run

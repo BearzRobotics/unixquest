@@ -18,6 +18,7 @@ lessons = [
   "quoting-001",
   "globbing-001",
   "redirection-001",
+  "editor-001",
   "find-001",
   "find-002",
   "permissions-001",

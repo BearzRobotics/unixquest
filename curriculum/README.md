@@ -23,6 +23,7 @@ happened yet.
 | organize-001 | Sort out a messy folder | files-001 | bash, dksh | draft; schema 2 (`file_absent`) |
 | dirs-001 | Folders: make, remove and protect | files-001 | bash, dksh | draft; schema 2 (`dir_exists`, `dir_mode`, `file_absent`) |
 | links-001 | Shortcuts with symbolic links | files-001 | bash, dksh | draft; schema 2 (`symlink_target`) |
+| editor-001 | Editing text with the edit editor | files-001, redirection-001 | bash, dksh | draft; keys probed on `edit` 2.0.0 through a pty, not by the automated suite (the checker runs the same result with `sed`/`printf`) |
 | find-001 | Find the missing log | paths-001 | bash, dksh | draft |
 | find-002 | Find by type, size and action | find-001, redirection-001 | bash, dksh | draft; schema 2 (`-type`, `-size +Nc`, `-exec ... +`, checked with GNU find) |
 | permissions-002 | Fix four modes | permissions-001 | bash, dksh | draft |

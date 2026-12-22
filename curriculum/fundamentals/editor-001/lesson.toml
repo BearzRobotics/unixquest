@@ -1,0 +1,33 @@
+schema_version = 1
+
+[lesson]
+id = "editor-001"
+title = "Editing text with the edit editor"
+category = "fundamentals"
+revision = 1
+difficulty = 2
+xp = 100
+estimated_minutes = 25
+shells = ["bash", "dksh"]
+prerequisites = ["files-001", "redirection-001"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+
+[[fixtures]]
+source = "notes.txt"
+path = "notes.txt"
+mode = "0644"
+
+[[objectives]]
+id = "edited"
+description = "In notes.txt, change the line milk to oat milk, and add a last line eggs. Keep the other lines."
+check = { type = "file_contents", path = "notes.txt", text = "Shopping list\noat milk\nbread\neggs\n" }
+
+[[objectives]]
+id = "created"
+description = "Create a new file todo.txt with two lines, wake up and write code, using edit."
+check = { type = "file_contents", path = "todo.txt", text = "wake up\nwrite code\n" }

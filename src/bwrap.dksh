@@ -35,6 +35,21 @@ pub fn atLeast(a, b) {
 	return true
 }
 
+# Some distros make /usr/bin/awk a link into /etc/alternatives, which the sandbox
+# does not have, so the tool would be "not found" in the lab. For the tools named
+# here, when the host link leaves /usr but resolves to a file inside /usr, add the
+# same link inside the sandbox (read-only, pointing at the same file).
+fn toolLinkArgs() {
+	var out = []
+	for (name in ["awk"]) {
+		var l = capture(readlink /usr/bin/${name})
+		if (l.status != 0 || !text.startsWith(l.out, "/") || text.startsWith(l.out, "/usr/")) { continue }
+		var r = capture(readlink -f /usr/bin/${name})
+		if (r.status == 0 && text.startsWith(r.out, "/usr/")) { out = out + ["--symlink", text.trim(r.out), text.trim(l.out)] }
+	}
+	return out
+}
+
 # The flags every learner or inspection sandbox gets. `binds` is a list of
 # argv fragments added by the caller (for example the workspace). Nothing from
 # the host home directory, no network, no sockets, minimal /dev and /proc, an
@@ -44,7 +59,7 @@ pub fn baseArgs(extra) {
 		"--die-with-parent", "--new-session",
 		"--ro-bind", "/usr", "/usr", "--symlink", "usr/bin", "/bin", "--symlink", "usr/lib", "/lib",
 		"--symlink", "usr/lib64", "/lib64", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp",
-		"--clearenv", "--setenv", "PATH", SANDBOX_PATH, "--setenv", "HOME", "/tmp", "--setenv", "TERM", "dumb"]
+		"--clearenv", "--setenv", "PATH", SANDBOX_PATH, "--setenv", "HOME", "/tmp", "--setenv", "TERM", "dumb"] + toolLinkArgs()
 	for (x in extra) { list.push(a, x) }
 	return a
 }

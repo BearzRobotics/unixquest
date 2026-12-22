@@ -54,7 +54,8 @@ menu in an automated test; no human learner has tried them.
 
 1. Install or locate a working DKSH interpreter for the target platform.
 2. Check its version and inspect the relevant upstream documentation/source.
-   The project does not yet declare a minimum compatible version.
+   The minimum is dksh 0.16.0-alpha.6 (`bin/unixquest` checks it with
+   `sys.requires`); the code itself is also tested on alpha.5.
 3. Read [ai/SPECS.md](ai/SPECS.md) and [docs/ROADMAP.md](docs/ROADMAP.md).
 4. Implement the first milestone, then demonstrate the sample lesson in an
    isolated environment before adding more content.

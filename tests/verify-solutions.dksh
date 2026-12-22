@@ -46,6 +46,9 @@ fn put(body, name) { return "echo '" + body + "' > " + name }
 # Solutions mirror each lesson's solution.md. Alternates prove the check
 # accepts different valid methods.
 const SOLUTIONS = {
+	"editor-001": [
+		"sed -i 's/^milk\$/oat milk/' notes.txt; echo eggs >> notes.txt; printf 'wake up\\nwrite code\\n' > todo.txt",
+	],
 	"find-002": [
 		"find project -name '*.c' | sort > sources.txt; find project -type f -size +100c | sort > big.txt; find project -type d | sort > folders.txt; find project -name '*.log' -exec grep -l ERROR {} + > errors.txt; find project -type f | wc -l > count.txt",
 		"find project -type f -name '*.c' | sort > sources.txt; find project -type f -size +100c | sort > big.txt; find project -type d | sort > folders.txt; grep -rl ERROR project --include='*.log' > errors.txt; find project -type f | sort | wc -l > count.txt",
@@ -213,6 +216,12 @@ print("${opts.prefix}${line}\n")' + "'",
 
 # Wrong attempts that must NOT pass every objective.
 const WRONG = {
+	"editor-001": [
+		"true",
+		"sed -i 's/^milk\$/oat milk/' notes.txt; printf 'wake up\\nwrite code\\n' > todo.txt",
+		"sed -i 's/^milk\$/oat milk/' notes.txt; echo eggs >> notes.txt; printf 'wake up\\nwrite code' > todo.txt",
+		"echo eggs >> notes.txt; sed -i 's/^milk\$/oat milk/' notes.txt",
+	],
 	"find-002": [
 		"true",
 		"find project -name '*.c' | sort > sources.txt; find project -type f -size +100 | sort > big.txt; find project -type d | sort > folders.txt; find project -name '*.log' -exec grep -l ERROR {} + > errors.txt; find project -type f | wc -l > count.txt",

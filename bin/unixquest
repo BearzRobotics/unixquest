@@ -1,5 +1,8 @@
 #!/usr/bin/env dksh
 # unixquest launcher. All logic lives in src/cli.dksh.
+# Minimum dksh: 0.16.0-alpha.6 (decided 2026-12-21). On an older dksh this line
+# fails with an unknown-function error for sys.requires; see docs/DKSH-COMPATIBILITY.md.
+sys.requires("0.16.0-alpha.6")
 import "../src/cli" as app
 
 const r = app.run(args)
