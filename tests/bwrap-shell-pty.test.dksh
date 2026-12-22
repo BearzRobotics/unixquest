@@ -339,6 +339,27 @@ test "dksh-001 end to end: write a script in the real dksh shell, run it, valida
 	})
 }
 
+const BASH_GREET_LINE = 'echo "Hello, ${1:-world}!"'
+
+test "bash-001 end to end: write a script in the real bash shell, make it executable, run it, validate it" {
+	runIf(fn() {
+		var steps = [[0.8, "2\\n"], [0.8, "${pathNumber("scripting-bash")}\\n"], [0.8, "1\\n"], [0.8, "4\\n"], [0.8, "1\\n"]]
+		list.push(steps, [1.6, "echo '" + BASH_GREET_LINE + "' > greet.sh\\n"])
+		list.push(steps, [1.0, "sed -i '1i #!/usr/bin/env bash' greet.sh; chmod 755 greet.sh\\n"])
+		list.push(steps, [1.6, "./greet.sh Ada\\n"])
+		list.push(steps, [0.6, "exit\\n"])
+		list.push(steps, [1.2, "2\\n"])
+		var m = menuSession(steps, ["first-steps-001", "terminal-001", "redirection-001"])
+		assert(text.contains(m.screen, "Hello, Ada!"), m.screen)
+		assert(text.contains(m.screen, "PASS: greet.sh is executable"), m.screen)
+		assert(text.contains(m.screen, "PASS: greet.sh greets the name it is given"), m.screen)
+		assert(text.contains(m.screen, "Lesson completed! You earned 125 XP."), m.screen)
+		var saved = json.parse(file.read(path.join(m.data, "progress.json")))
+		assert(saved.lessons["bash-001"].xp_awarded == 125)
+		assert(path.type(m.labs) != "dir" || len(file.list(m.labs)) == 0, "a lab was left behind")
+	})
+}
+
 # ---- Escape key, on a real terminal --------------------------------------------
 
 # Run the real program, type `keys` (pairs of seconds and printf payloads), and
