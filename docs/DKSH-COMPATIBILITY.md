@@ -165,11 +165,41 @@ not stop the script; `var` declares, `const` is read-only; `for (i in 0..n)` is
 half-open; `list.push` appends; there is no `range()`, `eval`, here-document or
 brace expansion.
 
-Planned DKSH track (each its own lesson, in this order): dksh-001 first script
-(done); arguments and `cli.parse`; exit status, `status()` and `exit`; conditions
-and failures that do not stop a script; loops and lists; functions; reading input
-and files; errors with `try`/`catch`/`finally`; tests with `dksh --test`; debugging
-with `-n` and `-x`.
+The DKSH track as written: dksh-001 first script; dksh-002 arguments and `cli.parse`;
+dksh-003 exit status (`status()`, `exit`); dksh-004 conditions; dksh-005 lists and
+loops; dksh-006 functions; dksh-007 reading input and files; dksh-008
+`try`/`catch`/`finally`; dksh-010 debugging with `-n`, `-x` and `printErr`; dksh-011 the
+`ui` library. dksh-009 (tests with `dksh --test`) is not written; it needs a decision,
+see docs/SCRIPT-VALIDATION-PROPOSAL.md.
+
+Facts the lessons rely on, each probed on the installed dksh and again on 0.16.0-alpha.5
+(the FenrirOS test machine); none needs alpha.6:
+
+- `cli.parse` splits switches, options with values (`string`, `int`), `--name=value`,
+  joined short switches (`-un 2`) and `--`; unknown options and a missing value end the
+  script with status 2 and a message on standard error.
+- Functions take the value first: `text.join(list, sep)`, `text.upper(s)`,
+  `text.trim`, `text.split(s, sep)`, `text.startsWith(s, prefix)`; there are no methods
+  on strings (`str.join`, `"x".join` are errors).
+- `status(command)` returns a command's status and never stops the script;
+  `if COMMAND { }` takes a command without parentheses (`if (command)` is an error);
+  `if !COMMAND` is not valid, but `COMMAND || ...` is.
+- `$var` in a command is always one argument; use `--` before it when it may start
+  with a dash.
+- `int("0x1f")` and `int("1_0")` work (31 and 10), so they are not errors; `int("abc")`
+  and `int("1.5")` raise an `Error`.
+- `/` on two integers truncates toward zero; `a..b` is half open and `a..n + 1` parses
+  as `a..(n + 1)`.
+- `input()` returns `null` at the end of input; `file.lines("-")` reads standard input;
+  a last line without a line break is still returned.
+- `dksh -x` traces commands only (with file and line), not `print` or arithmetic.
+- `dksh -n` reports undefined variables (E0001) as well as syntax errors; its status is 2.
+- `ui.menu`, `ui.confirm`, `ui.input` and `ui.view` have text-level fallbacks that read
+  standard input, which is how dksh-011 is judged. The prompts they print
+  (`Choose [1]: `, `Really quit? [y/N] `) are DKSH's own words, so the expected output
+  in dksh-011 must be refreshed if a later dksh changes them.
+- A variable named `file` or `path` hides a built-in group and gives a warning on standard
+  error; the lessons avoid those names.
 
 ## Unverified and next probes
 
