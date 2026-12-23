@@ -46,11 +46,14 @@ title = "Missions"
 lessons = ["mission-001", "mission-002", "mission-003"]
 
 [[paths]]
-id = "c-and-make"
-title = "C and Make"
-lessons = [
-  "c-001", "c-002", "c-003", "c-004", "c-005", "c-006", "make-001", "c-007", "c-008", "c-010", "c-011",
-]
+id = "c-language"
+title = "C: the language"
+lessons = ["c-001", "c-002", "c-003", "c-007", "c-008", "c-010", "c-011"]
+
+[[paths]]
+id = "c-toolchain"
+title = "C: building and debugging"
+lessons = ["c-004", "c-005", "c-006", "make-001"]
 
 [[paths]]
 id = "c-data-structures"

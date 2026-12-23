@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The "C and Make" learning path is split into "C: the language" (c-001 to c-003, c-007, c-008, c-010,
+  c-011) and "C: building and debugging" (c-004 to c-006, make-001).
+
 - C track: c-010 Structs, c-011 Memory on the heap (malloc, realloc, free) and cdata-002 A linked list
   (draft). Same format as before: the learner completes a C file and the checked result is the
   program's output.
