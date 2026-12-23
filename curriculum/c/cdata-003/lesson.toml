@@ -1,0 +1,44 @@
+schema_version = 1
+
+[lesson]
+id = "cdata-003"
+title = "A queue in a ring buffer"
+category = "c"
+revision = 1
+difficulty = 4
+xp = 300
+estimated_minutes = 55
+shells = ["bash", "dksh"]
+prerequisites = ["cdata-001"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+requires = ["clang"]
+
+[[fixtures]]
+source = "queue.h"
+path = "queue.h"
+mode = "0644"
+
+[[fixtures]]
+source = "queue.c"
+path = "queue.c"
+mode = "0644"
+
+[[fixtures]]
+source = "main.c"
+path = "main.c"
+mode = "0644"
+
+[[objectives]]
+id = "built"
+description = "Build main.c and queue.c, with -Wall -Wextra, into a program called queue."
+check = { type = "file_mode", path = "queue", mode = "0755" }
+
+[[objectives]]
+id = "behaviour"
+description = "Complete the four TODO steps in queue.c, run queue and save its output in result.txt."
+check = { type = "file_contents", path = "result.txt", text = "push 10 -> ok\npush 20 -> ok\npush 30 -> ok\npush 40 -> ok\npush 50 -> full\npop -> 10\npop -> 20\nhead=2 count=4\npop -> 30\npop -> 40\npop -> 50\npop -> 60\npop -> empty\n" }

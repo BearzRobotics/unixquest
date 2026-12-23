@@ -1,0 +1,49 @@
+schema_version = 1
+
+[lesson]
+id = "c-012"
+title = "Reading and writing files with stdio"
+category = "c"
+revision = 1
+difficulty = 4
+xp = 300
+estimated_minutes = 60
+shells = ["bash", "dksh"]
+prerequisites = ["c-008", "sys-001"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+requires = ["clang"]
+
+[[fixtures]]
+source = "scores.txt"
+path = "scores.txt"
+mode = "0644"
+
+[[fixtures]]
+source = "report.c"
+path = "report.c"
+mode = "0644"
+
+[[objectives]]
+id = "built"
+description = "Complete report.c and build it, with -Wall -Wextra, into a program called report."
+check = { type = "file_mode", path = "report", mode = "0755" }
+
+[[objectives]]
+id = "summary"
+description = "Run report on scores.txt and save what it prints in result.txt."
+check = { type = "file_contents", path = "result.txt", text = "count=4\ntotal=307\nbest=alice 90\naverage=76\n" }
+
+[[objectives]]
+id = "written"
+description = "The program writes a file of its own, best.txt, holding the best name. (Running report on scores.txt creates it.)"
+check = { type = "file_contents", path = "best.txt", text = "alice\n" }
+
+[[objectives]]
+id = "error"
+description = "Run report on a file that does not exist, nope.txt, and save its error output in error.txt."
+check = { type = "file_contents", path = "error.txt", text = "report: cannot open nope.txt\n" }

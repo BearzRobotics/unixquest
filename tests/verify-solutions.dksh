@@ -117,6 +117,18 @@ const SOLUTIONS = {
 	"cdata-002": [
 		putFileB("list.c", "cdata-002/list.c") + "clang -Wall -Wextra -o list main.c list.c; ./list > result.txt",
 	],
+	"c-012": [
+		putFileB("report.c", "c-012/report.c") + "clang -Wall -Wextra -o report report.c; ./report scores.txt > result.txt; ./report nope.txt 2> error.txt || true",
+	],
+	"make-002": [
+		putFileB("Makefile", "make-002/Makefile") + "make clean; make; touch calc.c; make -n > plan-c.txt; make; touch calc.h; make -n > plan-h.txt; make -s run > result.txt",
+	],
+	"cdata-003": [
+		putFileB("queue.c", "cdata-003/queue.c") + "clang -Wall -Wextra -o queue main.c queue.c; ./queue > result.txt",
+	],
+	"cdata-004": [
+		putFileB("table.c", "cdata-004/table.c") + "clang -Wall -Wextra -o table main.c table.c; ./table > result.txt",
+	],
 	"make-001": [
 		"make; make > noop.txt; touch calc.c; make -n > plan.txt; make -s run > result.txt; make clean",
 		"make calc; make calc > noop.txt; touch calc.c; make --dry-run > plan.txt; make --silent run > result.txt; make clean",
@@ -425,6 +437,42 @@ const WRONG = {
 		putMutB("list.c", "cdata-002/list.c", "*link = dead->next;", "*link = dead;") + "clang -Wall -Wextra -o list main.c list.c; ./list > result.txt",
 		putMutB("list.c", "cdata-002/list.c", "n->next = l->head;", "n->next = NULL;") + "clang -Wall -Wextra -o list main.c list.c; ./list > result.txt",
 		putMutB("list.c", "cdata-002/list.c", "last->next = n;", "last->next = NULL;") + "clang -Wall -Wextra -o list main.c list.c; ./list > result.txt",
+	],
+	"c-012": [
+		"true",
+		"clang -o report report.c; ./report scores.txt > result.txt",
+		putMutB("report.c", "c-012/report.c", "!= 2) {
+            continue;", "== 2) {
+            continue;") + "clang -Wall -Wextra -o report report.c; ./report scores.txt > result.txt; ./report nope.txt 2> error.txt || true",
+		putMutB("report.c", "c-012/report.c", "total += score;", "") + "clang -Wall -Wextra -o report report.c; ./report scores.txt > result.txt; ./report nope.txt 2> error.txt || true",
+		putMutB("report.c", "c-012/report.c", "score > best", "score < best") + "clang -Wall -Wextra -o report report.c; ./report scores.txt > result.txt; ./report nope.txt 2> error.txt || true",
+		putMutB("report.c", "c-012/report.c", "fprintf(out, \"%s\\n\", best_name);", "fprintf(out, \"x\\n\");") + "clang -Wall -Wextra -o report report.c; ./report scores.txt > result.txt; ./report nope.txt 2> error.txt || true",
+		putMutB("report.c", "c-012/report.c", "\"report: cannot open %s\\n\"", "\"cannot open %s\\n\"") + "clang -Wall -Wextra -o report report.c; ./report scores.txt > result.txt; ./report nope.txt 2> error.txt || true",
+	],
+	"make-002": [
+		"true",
+		"make clean; make; touch calc.c; make -n > plan-c.txt; make; touch calc.h; make -n > plan-h.txt; make -s run > result.txt",
+		putMutB("Makefile", "make-002/Makefile", '$(OBJS): calc.h
+
+', "") + "make clean; make; touch calc.c; make -n > plan-c.txt; make; touch calc.h; make -n > plan-h.txt; make -s run > result.txt",
+		putMutB("Makefile", "make-002/Makefile", "CFLAGS = -Wall -Wextra", "CFLAGS = -O2") + "make clean; make; touch calc.c; make -n > plan-c.txt; make; touch calc.h; make -n > plan-h.txt; make -s run > result.txt",
+		putMutB("Makefile", "make-002/Makefile", '$(CC) -o $@ $^', '$(CC) -o $@ calc.o main.o') + "make clean; make; touch calc.c; make -n > plan-c.txt; make; touch calc.h; make -n > plan-h.txt; make -s run > result.txt",
+	],
+	"cdata-003": [
+		"true",
+		"clang -o queue main.c queue.c; ./queue > result.txt",
+		putMutB("queue.c", "cdata-003/queue.c", "% QUEUE_CAPACITY] = value", "] = value") + "clang -Wall -Wextra -o queue main.c queue.c; ./queue > result.txt",
+		putMutB("queue.c", "cdata-003/queue.c", "q->head = (q->head + 1) % QUEUE_CAPACITY;", "") + "clang -Wall -Wextra -o queue main.c queue.c; ./queue > result.txt",
+		putMutB("queue.c", "cdata-003/queue.c", "q->count == QUEUE_CAPACITY", "q->count > QUEUE_CAPACITY") + "clang -Wall -Wextra -o queue main.c queue.c; ./queue > result.txt",
+		putMutB("queue.c", "cdata-003/queue.c", "*out = q->items[q->head];", "*out = q->items[q->head + q->count - 1];") + "clang -Wall -Wextra -o queue main.c queue.c; ./queue > result.txt",
+	],
+	"cdata-004": [
+		"true",
+		"clang -o table main.c table.c; ./table > result.txt",
+		putMutB("table.c", "cdata-004/table.c", "h = h * 33 + *p;", "h = h * 31 + *p;") + "clang -Wall -Wextra -o table main.c table.c; ./table > result.txt",
+		putMutB("table.c", "cdata-004/table.c", "t->count++;", "t->count += 2;") + "clang -Wall -Wextra -o table main.c table.c; ./table > result.txt",
+		putMutB("table.c", "cdata-004/table.c", "e->value = value;
+            return 0;", "return 0;") + "clang -Wall -Wextra -o table main.c table.c; ./table > result.txt",
 	],
 	"make-001": [
 		"true",

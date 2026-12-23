@@ -1,0 +1,54 @@
+schema_version = 1
+
+[lesson]
+id = "make-002"
+title = "Make: variables, pattern rules and dependencies"
+category = "c"
+revision = 1
+difficulty = 4
+xp = 300
+estimated_minutes = 55
+shells = ["bash", "dksh"]
+prerequisites = ["make-001"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+requires = ["make", "clang"]
+
+[[fixtures]]
+source = "calc.h"
+path = "calc.h"
+mode = "0644"
+
+[[fixtures]]
+source = "calc.c"
+path = "calc.c"
+mode = "0644"
+
+[[fixtures]]
+source = "main.c"
+path = "main.c"
+mode = "0644"
+
+[[fixtures]]
+source = "Makefile"
+path = "Makefile"
+mode = "0644"
+
+[[objectives]]
+id = "plan-c"
+description = "Rewrite the Makefile as the lesson describes. Build once with make, then touch calc.c and save the plan from make -n in plan-c.txt. Only calc.c is compiled again, with the warning flags, and the program is linked."
+check = { type = "file_contents", path = "plan-c.txt", text = "clang -Wall -Wextra -c -o calc.o calc.c\nclang -o calc main.o calc.o\n" }
+
+[[objectives]]
+id = "plan-h"
+description = "Build again, then touch calc.h (the header both files include) and save the plan in plan-h.txt. Both files must be compiled again."
+check = { type = "file_contents", path = "plan-h.txt", text = "clang -Wall -Wextra -c -o main.o main.c\nclang -Wall -Wextra -c -o calc.o calc.c\nclang -o calc main.o calc.o\n" }
+
+[[objectives]]
+id = "result"
+description = "Run the program quietly with the run target and save its output in result.txt."
+check = { type = "file_contents", path = "result.txt", text = "5\n12\n" }

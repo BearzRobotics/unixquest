@@ -1,0 +1,44 @@
+schema_version = 1
+
+[lesson]
+id = "cdata-004"
+title = "A hash table"
+category = "c"
+revision = 1
+difficulty = 5
+xp = 400
+estimated_minutes = 75
+shells = ["bash", "dksh"]
+prerequisites = ["cdata-002"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+requires = ["clang"]
+
+[[fixtures]]
+source = "table.h"
+path = "table.h"
+mode = "0644"
+
+[[fixtures]]
+source = "table.c"
+path = "table.c"
+mode = "0644"
+
+[[fixtures]]
+source = "main.c"
+path = "main.c"
+mode = "0644"
+
+[[objectives]]
+id = "built"
+description = "Build main.c and table.c, with -Wall -Wextra, into a program called table."
+check = { type = "file_mode", path = "table", mode = "0755" }
+
+[[objectives]]
+id = "behaviour"
+description = "Complete the four TODO functions in table.c, run table and save its output in result.txt."
+check = { type = "file_contents", path = "result.txt", text = "count=6\nbucket apple=7 mango=7\nbucket date=3 fig=3\napple=10\nmango=11\nfig=17\nkiwi: not found\nfreed=1\n" }

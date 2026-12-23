@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- C track (draft): c-012 file I/O with stdio, make-002 variables, pattern rules and header
+  dependencies (checked with `make -n`), cdata-003 queue in a ring buffer, cdata-004 hash table.
+
 - The "C and Make" learning path is split into "C: the language" (c-001 to c-003, c-007, c-008, c-010,
   c-011) and "C: building and debugging" (c-004 to c-006, make-001).
 
