@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- C track: c-007 Pointers and arrays and c-008 Strings (draft). Learners complete a C file against a
+  fixed test program; the checked result is the program's output.
+
 - New lesson bash-010 "Stopping on failure: set -e": `set -e`, `set -u`, `pipefail`, and keeping
   a script going after an expected failure (`|| true`, `|| rc=$?`); compares with DKSH.
 

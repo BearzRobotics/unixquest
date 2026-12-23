@@ -49,7 +49,7 @@ lessons = ["mission-001", "mission-002", "mission-003"]
 id = "c-and-make"
 title = "C and Make"
 lessons = [
-  "c-001", "c-002", "c-003", "c-004", "c-005", "c-006", "make-001",
+  "c-001", "c-002", "c-003", "c-004", "c-005", "c-006", "make-001", "c-007", "c-008",
 ]
 
 [[paths]]

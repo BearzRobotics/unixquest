@@ -39,6 +39,9 @@ fn mutated(rel, from, to) {
 	return text.replace(b, from, to)
 }
 # For dksh labs: dksh has no heredocs, so use a here-string (the text must hold no single quote).
+# For text with single quotes (C code): send it as base64 and decode in the lab.
+fn putFileB(name, rel) { return "base64 -d > " + name + " <<< '" + base64.encode(solutionText(rel)) + "'\n" }
+fn putMutB(name, rel, from, to) { return "base64 -d > " + name + " <<< '" + base64.encode(mutated(rel, from, to)) + "'\n" }
 fn putFileD(name, rel) { return "cat > " + name + " <<< '" + solutionText(rel) + "'\n" }
 fn putMutD(name, rel, from, to) { return "cat > " + name + " <<< '" + mutated(rel, from, to) + "'\n" }
 fn putMut(name, rel, from, to) { return "cat > " + name + " <<'DONE'\n" + mutated(rel, from, to) + "DONE\n" }
@@ -83,6 +86,12 @@ const SOLUTIONS = {
 	],
 	"cdata-001": [
 		putFileD("stack.c", "cdata-001/stack.c") + "clang -Wall -Wextra -o stack main.c stack.c; ./stack > result.txt",
+	],
+	"c-007": [
+		putFileD("ptrs.c", "c-007/ptrs.c") + "clang -Wall -Wextra -o ptrs main.c ptrs.c; ./ptrs > result.txt",
+	],
+	"c-008": [
+		putFileB("mystr.c", "c-008/mystr.c") + "clang -Wall -Wextra -o mystr main.c mystr.c; ./mystr > result.txt",
 	],
 	"make-001": [
 		"make; make > noop.txt; touch calc.c; make -n > plan.txt; make -s run > result.txt; make clean",
@@ -323,6 +332,22 @@ const WRONG = {
 		putFileD("stack.c", "cdata-001/stack.c") + "sed -i 's/s->top == STACK_CAPACITY/0/' stack.c; clang -o stack main.c stack.c; ./stack > result.txt",
 		putFileD("stack.c", "cdata-001/stack.c") + "sed -i 's/s->top == 0/0/' stack.c; clang -o stack main.c stack.c; timeout 2 ./stack > result.txt",
 		putFileD("stack.c", "cdata-001/stack.c") + "clang -o stack main.c stack.c",
+	],
+	"c-007": [
+		"true",
+		"clang -Wall -Wextra -o ptrs main.c ptrs.c; ./ptrs > result.txt",
+		putMutD("ptrs.c", "c-007/ptrs.c", "int tmp = *a;", "int tmp = 0;") + "clang -Wall -Wextra -o ptrs main.c ptrs.c; ./ptrs > result.txt",
+		putMutD("ptrs.c", "c-007/ptrs.c", "i < n", "i < n - 1") + "clang -Wall -Wextra -o ptrs main.c ptrs.c; ./ptrs > result.txt",
+		putMutD("ptrs.c", "c-007/ptrs.c", "best = &items[i];", "*best = items[i];") + "clang -Wall -Wextra -o ptrs main.c ptrs.c; ./ptrs > result.txt",
+		putMutD("ptrs.c", "c-007/ptrs.c", "if (items[i] > *best)", "if (items[i] < *best)") + "clang -Wall -Wextra -o ptrs main.c ptrs.c; ./ptrs > result.txt",
+	],
+	"c-008": [
+		"true",
+		"clang -Wall -Wextra -o mystr main.c mystr.c; ./mystr > result.txt",
+		putMutB("mystr.c", "c-008/mystr.c", "dst[i] = '\\0';", "dst[i] = 1;") + "clang -Wall -Wextra -o mystr main.c mystr.c; ./mystr > result.txt",
+		putMutB("mystr.c", "c-008/mystr.c", "while (i < j)", "while (i < 0)") + "clang -Wall -Wextra -o mystr main.c mystr.c; ./mystr > result.txt",
+		putMutB("mystr.c", "c-008/mystr.c", "s[i] >= 'a' && ", "") + "clang -Wall -Wextra -o mystr main.c mystr.c; ./mystr > result.txt",
+		putMutB("mystr.c", "c-008/mystr.c", "int n = 0;", "int n = 1;") + "clang -Wall -Wextra -o mystr main.c mystr.c; ./mystr > result.txt",
 	],
 	"make-001": [
 		"true",

@@ -1,0 +1,44 @@
+schema_version = 1
+
+[lesson]
+id = "c-007"
+title = "Pointers and arrays"
+category = "c"
+revision = 1
+difficulty = 4
+xp = 250
+estimated_minutes = 55
+shells = ["bash", "dksh"]
+prerequisites = ["c-003", "editor-001"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+requires = ["clang"]
+
+[[fixtures]]
+source = "ptrs.h"
+path = "ptrs.h"
+mode = "0644"
+
+[[fixtures]]
+source = "ptrs.c"
+path = "ptrs.c"
+mode = "0644"
+
+[[fixtures]]
+source = "main.c"
+path = "main.c"
+mode = "0644"
+
+[[objectives]]
+id = "built"
+description = "Build main.c and ptrs.c, with -Wall -Wextra, into a program called ptrs."
+check = { type = "file_mode", path = "ptrs", mode = "0755" }
+
+[[objectives]]
+id = "behaviour"
+description = "Complete the three TODO functions in ptrs.c, run ptrs and save its output in result.txt."
+check = { type = "file_contents", path = "result.txt", text = "x=2 y=1\nsum=17\nlargest=9 at index 1\nv[1]=18\nsize=16 count=4\n" }

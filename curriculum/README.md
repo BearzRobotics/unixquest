@@ -53,6 +53,8 @@ redirection-001, find-001, then permissions-001 and -002.
 | c-004 | Static and dynamic linking | c-003, textools-004 | bash, dksh | draft; needs `clang`, `readelf`, `awk`; counts use awk because `grep -c` exits 1 on zero in dksh |
 | c-005 | Map files: what the linker did | c-004 | bash, dksh | draft; shows the LLD map format; needs `clang`, `size` |
 | c-006 | Debugging with gdb and lldb | c-005 | bash, dksh | draft; needs `clang`, `gdb`; ptrace must be allowed in the lab |
+| c-007 | Pointers and arrays | c-003, editor-001 | bash, dksh | draft; learner completes ptrs.c; needs `clang` |
+| c-008 | Strings: arrays of characters | c-007 | bash, dksh | draft; learner completes mystr.c; needs `clang` |
 | make-001 | Make: build only what changed | c-003 | bash, dksh | draft; GNU Make 4; needs `make`, `clang` |
 | cdata-001 | A stack in an array | c-003, editor-001 | bash, dksh | draft; learner completes stack.c; needs `clang` |
 
