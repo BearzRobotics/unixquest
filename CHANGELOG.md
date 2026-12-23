@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- C systems track (draft, new path "C: systems programming"): sys-001 system calls through the C
+  wrappers, sys-002 raw system calls with inline assembly and no libc (x86-64 only), c-009 extern,
+  static and linking by name (with an assembly function), xc-001 cross compiling with
+  `clang --target`, bare-001 bare-metal RISC-V with a linker script. Verified in the Ubuntu lab;
+  the toolchain commands were also tried (outside the lab) on FenrirOS.
+
 - C track: c-007 Pointers and arrays and c-008 Strings (draft). Learners complete a C file against a
   fixed test program; the checked result is the program's output.
 

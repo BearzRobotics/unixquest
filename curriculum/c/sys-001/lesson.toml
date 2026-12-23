@@ -1,0 +1,44 @@
+schema_version = 1
+
+[lesson]
+id = "sys-001"
+title = "System calls: talking to the kernel"
+category = "c"
+revision = 1
+difficulty = 4
+xp = 300
+estimated_minutes = 60
+shells = ["bash", "dksh"]
+prerequisites = ["c-008"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+requires = ["clang"]
+
+[[fixtures]]
+source = "tiny.txt"
+path = "tiny.txt"
+mode = "0644"
+
+[[fixtures]]
+source = "mycat.c"
+path = "mycat.c"
+mode = "0644"
+
+[[objectives]]
+id = "built"
+description = "Complete mycat.c and build it into a program called mycat."
+check = { type = "file_mode", path = "mycat", mode = "0755" }
+
+[[objectives]]
+id = "copy"
+description = "Run mycat on tiny.txt and save what it prints in result.txt. It must be an exact copy of tiny.txt."
+check = { type = "file_contents", path = "result.txt", text = "one\ntwo\nthree\n" }
+
+[[objectives]]
+id = "error"
+description = "Run mycat on a file that does not exist, nope.txt, and save its error output (standard error) in error.txt."
+check = { type = "file_contents", path = "error.txt", text = "mycat: cannot open nope.txt\n" }

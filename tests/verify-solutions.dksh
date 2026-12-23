@@ -93,6 +93,21 @@ const SOLUTIONS = {
 	"c-008": [
 		putFileB("mystr.c", "c-008/mystr.c") + "clang -Wall -Wextra -o mystr main.c mystr.c; ./mystr > result.txt",
 	],
+	"sys-001": [
+		putFileB("mycat.c", "sys-001/mycat.c") + "clang -Wall -Wextra -o mycat mycat.c; ./mycat tiny.txt > result.txt; ./mycat nope.txt 2> error.txt || true",
+	],
+	"sys-002": [
+		putFileB("raw.c", "sys-002/raw.c") + "clang -nostdlib -static -o raw raw.c; ./raw > out.txt || true; readelf -d raw | awk '/NEEDED/ { n++ } END { print n + 0 }' > needed.txt",
+	],
+	"c-009": [
+		putFileB("main.c", "c-009/main.c") + "clang -o prog main.c util.c add.s; ./prog > result.txt; clang -c util.c; nm --defined-only -g util.o | awk '{ print \$3 }' | sort > exported.txt",
+	],
+	"xc-001": [
+		"clang --target=aarch64-linux-gnu -c -o arm.o t.c; clang --target=riscv64-unknown-elf -c -o rv.o t.c; readelf -h arm.o | awk '/Machine:/ { print \$NF }' > arm.txt; readelf -h rv.o | awk '/Machine:/ { print \$NF }' > rv.txt; clang --target=aarch64-linux-gnu -dM -E -x c /dev/null | awk '/__SIZEOF_POINTER__/ { print \$3 }' > ptr64.txt; clang --target=armv7a-linux-gnueabihf -dM -E -x c /dev/null | awk '/__SIZEOF_POINTER__/ { print \$3 }' > ptr32.txt",
+	],
+	"bare-001": [
+		putFileB("boot.c", "bare-001/boot.c") + putFileB("link.ld", "bare-001/link.ld") + "clang --target=riscv64-unknown-elf -march=rv64imac -mabi=lp64 -mcmodel=medany -ffreestanding -nostdlib -fuse-ld=lld -Wl,-T,link.ld -o boot.elf boot.c; readelf -h boot.elf | awk '/Entry point/ { print \$NF }' > entry.txt; readelf -h boot.elf | awk '/Machine:/ { print \$NF }' > machine.txt; grep -q 'hello from bare metal' boot.elf && echo yes > has-text.txt",
+	],
 	"make-001": [
 		"make; make > noop.txt; touch calc.c; make -n > plan.txt; make -s run > result.txt; make clean",
 		"make calc; make calc > noop.txt; touch calc.c; make --dry-run > plan.txt; make --silent run > result.txt; make clean",
@@ -348,6 +363,35 @@ const WRONG = {
 		putMutB("mystr.c", "c-008/mystr.c", "while (i < j)", "while (i < 0)") + "clang -Wall -Wextra -o mystr main.c mystr.c; ./mystr > result.txt",
 		putMutB("mystr.c", "c-008/mystr.c", "s[i] >= 'a' && ", "") + "clang -Wall -Wextra -o mystr main.c mystr.c; ./mystr > result.txt",
 		putMutB("mystr.c", "c-008/mystr.c", "int n = 0;", "int n = 1;") + "clang -Wall -Wextra -o mystr main.c mystr.c; ./mystr > result.txt",
+	],
+	"sys-001": [
+		"true",
+		"clang -o mycat mycat.c; ./mycat tiny.txt > result.txt",
+		putMutB("mycat.c", "sys-001/mycat.c", "write(1, buf, (size_t)n)", "write(1, buf, sizeof buf)") + "clang -Wall -Wextra -o mycat mycat.c; ./mycat tiny.txt > result.txt; ./mycat nope.txt 2> error.txt || true",
+		putMutB("mycat.c", "sys-001/mycat.c", "write(2, \"mycat: cannot open \", 19);", "write(1, \"mycat: cannot open \", 19);") + "clang -Wall -Wextra -o mycat mycat.c; ./mycat tiny.txt > result.txt; ./mycat nope.txt 2> error.txt || true",
+		putMutB("mycat.c", "sys-001/mycat.c", "if (fd < 0)", "if (fd < -1)") + "clang -Wall -Wextra -o mycat mycat.c; ./mycat tiny.txt > result.txt; ./mycat nope.txt 2> error.txt || true",
+	],
+	"sys-002": [
+		"true",
+		putMutB("raw.c", "sys-002/raw.c", "\"d\"(c)", "\"d\"(a)") + "clang -nostdlib -static -o raw raw.c; ./raw > out.txt || true; readelf -d raw | awk '/NEEDED/ { n++ } END { print n + 0 }' > needed.txt",
+		putMutB("raw.c", "sys-002/raw.c", "syscall3(1, 1,", "syscall3(1, 2,") + "clang -nostdlib -static -o raw raw.c; ./raw > out.txt || true; readelf -d raw | awk '/NEEDED/ { n++ } END { print n + 0 }' > needed.txt",
+		"clang -o raw raw.c; ./raw > out.txt || true; echo 0 > needed.txt",
+	],
+	"c-009": [
+		"true",
+		"clang -o prog main.c util.c add.s; ./prog > result.txt",
+		putFileB("main.c", "c-009/main.c") + "clang -o prog main.c util.c add.s; ./prog > result.txt; clang -c util.c; nm util.o | awk \"{ print \$3 }\" | sort > exported.txt",
+	],
+	"xc-001": [
+		"true",
+		"clang -c -o arm.o t.c; clang --target=riscv64-unknown-elf -c -o rv.o t.c; readelf -h arm.o | awk '/Machine:/ { print \$NF }' > arm.txt; readelf -h rv.o | awk '/Machine:/ { print \$NF }' > rv.txt; clang --target=aarch64-linux-gnu -dM -E -x c /dev/null | awk '/__SIZEOF_POINTER__/ { print \$3 }' > ptr64.txt; clang --target=armv7a-linux-gnueabihf -dM -E -x c /dev/null | awk '/__SIZEOF_POINTER__/ { print \$3 }' > ptr32.txt",
+		"clang --target=aarch64-linux-gnu -c -o arm.o t.c; clang --target=riscv64-unknown-elf -c -o rv.o t.c; readelf -h arm.o | awk '/Machine:/ { print \$NF }' > arm.txt; readelf -h rv.o | awk '/Machine:/ { print \$NF }' > rv.txt; clang --target=aarch64-linux-gnu -dM -E -x c /dev/null | awk '/__SIZEOF_POINTER__/ { print \$3 }' > ptr64.txt; clang --target=aarch64-linux-gnu -dM -E -x c /dev/null | awk '/__SIZEOF_POINTER__/ { print \$3 }' > ptr32.txt",
+	],
+	"bare-001": [
+		"true",
+		putFileB("boot.c", "bare-001/boot.c") + putFileB("link.ld", "bare-001/link.ld") + "clang --target=riscv64-unknown-elf -march=rv64imac -mabi=lp64 -ffreestanding -nostdlib -fuse-ld=lld -Wl,-T,link.ld -o boot.elf boot.c; readelf -h boot.elf | awk '/Entry point/ { print \$NF }' > entry.txt; readelf -h boot.elf | awk '/Machine:/ { print \$NF }' > machine.txt; grep -q 'hello from bare metal' boot.elf && echo yes > has-text.txt",
+		putFileB("boot.c", "bare-001/boot.c") + putMutB("link.ld", "bare-001/link.ld", ". = 0x80000000;", ". = 0x10000;") + "clang --target=riscv64-unknown-elf -march=rv64imac -mabi=lp64 -mcmodel=medany -ffreestanding -nostdlib -fuse-ld=lld -Wl,-T,link.ld -o boot.elf boot.c; readelf -h boot.elf | awk '/Entry point/ { print \$NF }' > entry.txt; readelf -h boot.elf | awk '/Machine:/ { print \$NF }' > machine.txt; grep -q 'hello from bare metal' boot.elf && echo yes > has-text.txt",
+		putMutB("boot.c", "bare-001/boot.c", "hello from bare metal", "hello") + putFileB("link.ld", "bare-001/link.ld") + "clang --target=riscv64-unknown-elf -march=rv64imac -mabi=lp64 -mcmodel=medany -ffreestanding -nostdlib -fuse-ld=lld -Wl,-T,link.ld -o boot.elf boot.c; readelf -h boot.elf | awk '/Entry point/ { print \$NF }' > entry.txt; readelf -h boot.elf | awk '/Machine:/ { print \$NF }' > machine.txt; grep -q 'hello from bare metal' boot.elf && echo yes > has-text.txt",
 	],
 	"make-001": [
 		"true",

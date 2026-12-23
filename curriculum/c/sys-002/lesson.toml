@@ -1,0 +1,39 @@
+schema_version = 1
+
+[lesson]
+id = "sys-002"
+title = "Raw system calls, with no C library"
+category = "c"
+revision = 1
+difficulty = 5
+xp = 300
+estimated_minutes = 60
+shells = ["bash", "dksh"]
+prerequisites = ["sys-001"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+requires = ["clang", "readelf", "awk"]
+
+[[fixtures]]
+source = "raw.c"
+path = "raw.c"
+mode = "0644"
+
+[[objectives]]
+id = "built"
+description = "Complete raw.c and build it, with no C library (-nostdlib) and statically (-static), into a program called raw."
+check = { type = "file_mode", path = "raw", mode = "0755" }
+
+[[objectives]]
+id = "output"
+description = "Run raw and save what it prints in out.txt. (It exits with status 7 on purpose.)"
+check = { type = "file_contents", path = "out.txt", text = "raw hello\n" }
+
+[[objectives]]
+id = "no-libs"
+description = "Count the shared libraries raw needs (the NEEDED lines of readelf -d) and save the number in needed.txt."
+check = { type = "file_contents", path = "needed.txt", text = "0\n" }

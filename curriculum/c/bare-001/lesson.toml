@@ -1,0 +1,49 @@
+schema_version = 1
+
+[lesson]
+id = "bare-001"
+title = "Bare metal: C with no operating system"
+category = "c"
+revision = 1
+difficulty = 5
+xp = 350
+estimated_minutes = 70
+shells = ["bash", "dksh"]
+prerequisites = ["xc-001", "sys-002"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+requires = ["clang", "readelf", "awk", "grep"]
+
+[[fixtures]]
+source = "boot.c"
+path = "boot.c"
+mode = "0644"
+
+[[fixtures]]
+source = "link.ld"
+path = "link.ld"
+mode = "0644"
+
+[[objectives]]
+id = "built"
+description = "Complete boot.c and link.ld and build them into boot.elf for 64-bit RISC-V (see the lesson for the command)."
+check = { type = "file_mode", path = "boot.elf", mode = "0755" }
+
+[[objectives]]
+id = "entry"
+description = "Save the entry point address of boot.elf (the last word of the Entry point line of readelf -h) in entry.txt. It must be where RAM begins."
+check = { type = "file_contents", path = "entry.txt", text = "0x80000000\n" }
+
+[[objectives]]
+id = "machine"
+description = "Save the Machine name of boot.elf in machine.txt."
+check = { type = "file_contents", path = "machine.txt", text = "RISC-V\n" }
+
+[[objectives]]
+id = "message"
+description = "If the program contains the text hello from bare metal, write yes in has-text.txt (grep -q does the looking)."
+check = { type = "file_contents", path = "has-text.txt", text = "yes\n" }

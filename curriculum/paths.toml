@@ -57,3 +57,8 @@ id = "c-data-structures"
 title = "C: building data types"
 lessons = ["cdata-001"]
 
+[[paths]]
+id = "c-systems"
+title = "C: systems programming"
+lessons = ["sys-001", "sys-002", "c-009", "xc-001", "bare-001"]
+

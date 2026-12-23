@@ -1,0 +1,54 @@
+schema_version = 1
+
+[lesson]
+id = "xc-001"
+title = "Cross compiling: building for another CPU"
+category = "c"
+revision = 1
+difficulty = 4
+xp = 250
+estimated_minutes = 50
+shells = ["bash", "dksh"]
+prerequisites = ["c-004", "textools-004"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+requires = ["clang", "readelf", "awk"]
+
+[[fixtures]]
+source = "t.c"
+path = "t.c"
+mode = "0644"
+
+[[objectives]]
+id = "arm"
+description = "Compile t.c, without linking, for 64-bit ARM (--target=aarch64-linux-gnu) into arm.o."
+check = { type = "file_mode", path = "arm.o", mode = "0644" }
+
+[[objectives]]
+id = "riscv"
+description = "Compile t.c, without linking, for 64-bit RISC-V (--target=riscv64-unknown-elf) into rv.o."
+check = { type = "file_mode", path = "rv.o", mode = "0644" }
+
+[[objectives]]
+id = "arm-machine"
+description = "From the ELF header of arm.o, save the Machine name (the last word of that line of readelf -h) in arm.txt."
+check = { type = "file_contents", path = "arm.txt", text = "AArch64\n" }
+
+[[objectives]]
+id = "rv-machine"
+description = "Do the same for rv.o into rv.txt."
+check = { type = "file_contents", path = "rv.txt", text = "RISC-V\n" }
+
+[[objectives]]
+id = "ptr64"
+description = "Ask the compiler how many bytes a pointer has for 64-bit ARM, using its predefined macros (clang -dM -E), and save the number in ptr64.txt."
+check = { type = "file_contents", path = "ptr64.txt", text = "8\n" }
+
+[[objectives]]
+id = "ptr32"
+description = "Do the same for 32-bit ARM (--target=armv7a-linux-gnueabihf) into ptr32.txt."
+check = { type = "file_contents", path = "ptr32.txt", text = "4\n" }

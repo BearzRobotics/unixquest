@@ -1,0 +1,49 @@
+schema_version = 1
+
+[lesson]
+id = "c-009"
+title = "extern, static and names between files"
+category = "c"
+revision = 1
+difficulty = 4
+xp = 250
+estimated_minutes = 55
+shells = ["bash", "dksh"]
+prerequisites = ["c-004", "textools-004"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+requires = ["clang", "nm", "awk"]
+
+[[fixtures]]
+source = "util.c"
+path = "util.c"
+mode = "0644"
+
+[[fixtures]]
+source = "add.s"
+path = "add.s"
+mode = "0644"
+
+[[fixtures]]
+source = "main.c"
+path = "main.c"
+mode = "0644"
+
+[[objectives]]
+id = "built"
+description = "Complete main.c and build main.c, util.c and add.s into a program called prog."
+check = { type = "file_mode", path = "prog", mode = "0755" }
+
+[[objectives]]
+id = "output"
+description = "Run prog and save its output in result.txt."
+check = { type = "file_contents", path = "result.txt", text = "total=3\nsum=5\n" }
+
+[[objectives]]
+id = "exported"
+description = "Compile util.c alone into util.o (clang -c). List the names of the global symbols it defines, one per line and sorted, in exported.txt. (static things are private, so they do not appear.)"
+check = { type = "file_contents", path = "exported.txt", text = "bump\nreset\ntotal\n" }
