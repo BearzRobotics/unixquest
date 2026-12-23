@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- New lesson bash-010 "Stopping on failure: set -e": `set -e`, `set -u`, `pipefail`, and keeping
+  a script going after an expected failure (`|| true`, `|| rc=$?`); compares with DKSH.
+
 - New lesson dksh-012 "When a command fails on purpose": why `grep -c` with a zero count stops a
   DKSH script, and how `|| true`, `capture()` and `try`/`catch` differ. dksh-003 points to it.
 

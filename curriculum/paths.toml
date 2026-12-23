@@ -38,7 +38,7 @@ lessons = ["dksh-001", "dksh-002", "dksh-003", "dksh-004", "dksh-005", "dksh-006
 [[paths]]
 id = "scripting-bash"
 title = "Scripting with Bash"
-lessons = ["bash-001", "bash-002", "bash-003", "bash-004", "bash-005", "bash-006", "bash-007", "bash-008", "bash-009"]
+lessons = ["bash-001", "bash-002", "bash-003", "bash-004", "bash-005", "bash-006", "bash-007", "bash-008", "bash-009", "bash-010"]
 
 [[paths]]
 id = "missions"

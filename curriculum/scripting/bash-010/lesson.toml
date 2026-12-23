@@ -1,0 +1,55 @@
+schema_version = 3
+
+[lesson]
+id = "bash-010"
+title = "Stopping on failure: set -e"
+category = "scripting"
+revision = 1
+difficulty = 4
+xp = 200
+estimated_minutes = 40
+shells = ["bash"]
+prerequisites = ["bash-009", "textools-004"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+
+[[fixtures]]
+source = "words.txt"
+path = "words.txt"
+mode = "0644"
+
+[[objectives]]
+id = "syntax-ok"
+description = "tally.sh exists and has no syntax errors."
+check = { type = "script_syntax", path = "tally.sh", shell = "bash" }
+
+[[objectives]]
+id = "counts"
+description = "Run as bash tally.sh WORD FILE, it prints how many lines of FILE contain WORD (exact text, a dot is just a dot) and exits with status 0, also when the number is 0. A word that starts with a dash is still a word."
+check = { type = "script_run", path = "tally.sh", shell = "bash", cases = [
+  { args = ["apple", "words.txt"], stdout = "3\n", status = 0 },
+  { args = ["banana", "words.txt"], stdout = "1\n", status = 0 },
+  { args = ["kiwi", "words.txt"], stdout = "0\n", status = 0 },
+  { args = [".", "words.txt"], stdout = "0\n", status = 0 },
+  { args = ["-v", "words.txt"], stdout = "1\n", status = 0 },
+] }
+
+[[objectives]]
+id = "cannot-read"
+description = "When the file cannot be read it prints cannot read FILE and exits with status 3."
+check = { type = "script_run", path = "tally.sh", shell = "bash", cases = [
+  { args = ["apple", "missing.txt"], stdout = "cannot read missing.txt\n", status = 3 },
+] }
+
+[[objectives]]
+id = "usage"
+description = "Without exactly two arguments it prints nothing on standard output and exits with status 2."
+check = { type = "script_run", path = "tally.sh", shell = "bash", cases = [
+  { args = [], stdout = "", status = 2 },
+  { args = ["apple"], stdout = "", status = 2 },
+  { args = ["apple", "words.txt", "extra"], stdout = "", status = 2 },
+] }

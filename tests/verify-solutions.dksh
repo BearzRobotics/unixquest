@@ -140,6 +140,9 @@ const SOLUTIONS = {
 	"bash-008": [
 		putFile("sumfile.sh", "bash-008/sumfile.sh"),
 	],
+	"bash-010": [
+		putFile("tally.sh", "bash-010/tally.sh"),
+	],
 	"bash-009": [
 		"sed -i 's/total + i))\$/total + i)); done/; s/\\\$totl/\$total/; s/i < n/i <= n/g' report.sh",
 		putFile("report.sh", "bash-009/report.sh"),
@@ -531,6 +534,13 @@ if [ ! -f", 'if [ ! -f'),
 		putMut("sumfile.sh", "bash-008/sumfile.sh", '^-?[0-9]+$', '^[0-9]+$'),
 		putMut("sumfile.sh", "bash-008/sumfile.sh", '  [ -z "$row" ] && continue
 ', ''),
+	],
+	"bash-010": [
+		"true",
+		putMut("tally.sh", "bash-010/tally.sh", '|| rc=$?', ''),
+		putMut("tally.sh", "bash-010/tally.sh", '-gt 1', '-gt 2'),
+		putMut("tally.sh", "bash-010/tally.sh", '-F -- ', ''),
+		putMut("tally.sh", "bash-010/tally.sh", 'exit 3', 'exit 1'),
 	],
 	"bash-009": [
 		"true",
