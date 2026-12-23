@@ -28,6 +28,7 @@ empty components, dot or dot-dot segments, links or special files.
 | environment.profile | runtime profile ID, resolved against trusted catalog |
 | environment.network | boolean; must be false for v1 |
 | environment.root | boolean; must be false for v1 |
+| environment.requires | optional list (at most 8) of plain program names the lab needs, such as `["clang", "awk"]`; each matches `^[a-z][a-z0-9_+-]{0,31}$`. Additive: no schema version bump. If one is missing from the host, unixquest says which package to install and does not start the lab; it never installs anything. Checked in `src/content.dksh`, looked up by `src/tools.dksh` |
 | fixtures | optional array of source, path, mode tables |
 | directories | (v2) optional array of path, mode tables: empty starting folders |
 | objectives | nonempty array of objective tables |
