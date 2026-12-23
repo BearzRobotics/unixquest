@@ -108,6 +108,15 @@ const SOLUTIONS = {
 	"bare-001": [
 		putFileB("boot.c", "bare-001/boot.c") + putFileB("link.ld", "bare-001/link.ld") + "clang --target=riscv64-unknown-elf -march=rv64imac -mabi=lp64 -mcmodel=medany -ffreestanding -nostdlib -fuse-ld=lld -Wl,-T,link.ld -o boot.elf boot.c; readelf -h boot.elf | awk '/Entry point/ { print \$NF }' > entry.txt; readelf -h boot.elf | awk '/Machine:/ { print \$NF }' > machine.txt; grep -q 'hello from bare metal' boot.elf && echo yes > has-text.txt",
 	],
+	"c-010": [
+		putFileB("shapes.c", "c-010/shapes.c") + "clang -Wall -Wextra -o shapes main.c shapes.c; ./shapes > result.txt",
+	],
+	"c-011": [
+		putFileB("vec.c", "c-011/vec.c") + "clang -Wall -Wextra -o vec main.c vec.c; ./vec > result.txt",
+	],
+	"cdata-002": [
+		putFileB("list.c", "cdata-002/list.c") + "clang -Wall -Wextra -o list main.c list.c; ./list > result.txt",
+	],
 	"make-001": [
 		"make; make > noop.txt; touch calc.c; make -n > plan.txt; make -s run > result.txt; make clean",
 		"make calc; make calc > noop.txt; touch calc.c; make --dry-run > plan.txt; make --silent run > result.txt; make clean",
@@ -392,6 +401,30 @@ const WRONG = {
 		putFileB("boot.c", "bare-001/boot.c") + putFileB("link.ld", "bare-001/link.ld") + "clang --target=riscv64-unknown-elf -march=rv64imac -mabi=lp64 -ffreestanding -nostdlib -fuse-ld=lld -Wl,-T,link.ld -o boot.elf boot.c; readelf -h boot.elf | awk '/Entry point/ { print \$NF }' > entry.txt; readelf -h boot.elf | awk '/Machine:/ { print \$NF }' > machine.txt; grep -q 'hello from bare metal' boot.elf && echo yes > has-text.txt",
 		putFileB("boot.c", "bare-001/boot.c") + putMutB("link.ld", "bare-001/link.ld", ". = 0x80000000;", ". = 0x10000;") + "clang --target=riscv64-unknown-elf -march=rv64imac -mabi=lp64 -mcmodel=medany -ffreestanding -nostdlib -fuse-ld=lld -Wl,-T,link.ld -o boot.elf boot.c; readelf -h boot.elf | awk '/Entry point/ { print \$NF }' > entry.txt; readelf -h boot.elf | awk '/Machine:/ { print \$NF }' > machine.txt; grep -q 'hello from bare metal' boot.elf && echo yes > has-text.txt",
 		putMutB("boot.c", "bare-001/boot.c", "hello from bare metal", "hello") + putFileB("link.ld", "bare-001/link.ld") + "clang --target=riscv64-unknown-elf -march=rv64imac -mabi=lp64 -mcmodel=medany -ffreestanding -nostdlib -fuse-ld=lld -Wl,-T,link.ld -o boot.elf boot.c; readelf -h boot.elf | awk '/Entry point/ { print \$NF }' > entry.txt; readelf -h boot.elf | awk '/Machine:/ { print \$NF }' > machine.txt; grep -q 'hello from bare metal' boot.elf && echo yes > has-text.txt",
+	],
+	"c-010": [
+		"true",
+		"clang -o shapes main.c shapes.c; ./shapes > result.txt",
+		putMutB("shapes.c", "c-010/shapes.c", "p.x < r->top_left.x + r->width", "p.x <= r->top_left.x + r->width") + "clang -Wall -Wextra -o shapes main.c shapes.c; ./shapes > result.txt",
+		putMutB("shapes.c", "c-010/shapes.c", "r->top_left.y += dy;", "") + "clang -Wall -Wextra -o shapes main.c shapes.c; ./shapes > result.txt",
+		putMutB("shapes.c", "c-010/shapes.c", "r->width * r->height", "r->width + r->height") + "clang -Wall -Wextra -o shapes main.c shapes.c; ./shapes > result.txt",
+		putMutB("shapes.c", "c-010/shapes.c", "p.y = y;", "p.y = x;") + "clang -Wall -Wextra -o shapes main.c shapes.c; ./shapes > result.txt",
+	],
+	"c-011": [
+		"true",
+		"clang -o vec main.c vec.c; ./vec > result.txt",
+		putMutB("vec.c", "c-011/vec.c", "v->cap * 2", "v->cap + 1") + "clang -Wall -Wextra -o vec main.c vec.c; ./vec > result.txt",
+		putMutB("vec.c", "c-011/vec.c", "v->cap == 0 ? 2", "v->cap == 0 ? 4") + "clang -Wall -Wextra -o vec main.c vec.c; ./vec > result.txt",
+		putMutB("vec.c", "c-011/vec.c", "v->len++;", "v->len += 2;") + "clang -Wall -Wextra -o vec main.c vec.c; ./vec > result.txt",
+	],
+	"cdata-002": [
+		"true",
+		"clang -o list main.c list.c; ./list > result.txt",
+		putMutB("list.c", "cdata-002/list.c", "l->count--;", "") + "clang -Wall -Wextra -o list main.c list.c; ./list > result.txt",
+		putMutB("list.c", "cdata-002/list.c", "l->head = prev;", "l->head = cur;") + "clang -Wall -Wextra -o list main.c list.c; ./list > result.txt",
+		putMutB("list.c", "cdata-002/list.c", "*link = dead->next;", "*link = dead;") + "clang -Wall -Wextra -o list main.c list.c; ./list > result.txt",
+		putMutB("list.c", "cdata-002/list.c", "n->next = l->head;", "n->next = NULL;") + "clang -Wall -Wextra -o list main.c list.c; ./list > result.txt",
+		putMutB("list.c", "cdata-002/list.c", "last->next = n;", "last->next = NULL;") + "clang -Wall -Wextra -o list main.c list.c; ./list > result.txt",
 	],
 	"make-001": [
 		"true",

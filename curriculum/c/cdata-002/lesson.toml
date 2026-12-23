@@ -1,0 +1,44 @@
+schema_version = 1
+
+[lesson]
+id = "cdata-002"
+title = "A linked list"
+category = "c"
+revision = 1
+difficulty = 5
+xp = 350
+estimated_minutes = 70
+shells = ["bash", "dksh"]
+prerequisites = ["c-011", "cdata-001"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+requires = ["clang"]
+
+[[fixtures]]
+source = "list.h"
+path = "list.h"
+mode = "0644"
+
+[[fixtures]]
+source = "list.c"
+path = "list.c"
+mode = "0644"
+
+[[fixtures]]
+source = "main.c"
+path = "main.c"
+mode = "0644"
+
+[[objectives]]
+id = "built"
+description = "Build main.c and list.c, with -Wall -Wextra, into a program called list."
+check = { type = "file_mode", path = "list", mode = "0755" }
+
+[[objectives]]
+id = "behaviour"
+description = "Complete the five TODO functions in list.c, run list and save its output in result.txt."
+check = { type = "file_contents", path = "result.txt", text = "[3 2 1] count=3\n[3 2 1 9] count=4\nremoved 2: 0\n[3 1 9] count=3\nremoved 3: 0\n[1 9] count=2\nremoved 7: -1\n[1 9] count=2\nreversed: [9 1] count=2\nfreed=1\n" }

@@ -55,6 +55,8 @@ redirection-001, find-001, then permissions-001 and -002.
 | c-006 | Debugging with gdb and lldb | c-005 | bash, dksh | draft; needs `clang`, `gdb`; ptrace must be allowed in the lab |
 | c-007 | Pointers and arrays | c-003, editor-001 | bash, dksh | draft; learner completes ptrs.c; needs `clang` |
 | c-008 | Strings: arrays of characters | c-007 | bash, dksh | draft; learner completes mystr.c; needs `clang` |
+| c-010 | Structs: your own data types | c-007 | bash, dksh | draft; learner completes shapes.c; covers padding and sizeof |
+| c-011 | Memory on the heap: malloc and free | c-010 | bash, dksh | draft; a growing array with realloc; leak tools (valgrind, ASan) are mentioned, not required |
 | sys-001 | System calls: talking to the kernel | c-008 | bash, dksh | draft; open/read/write/close; learner completes mycat.c; strace is optional |
 | sys-002 | Raw system calls, with no C library | sys-001 | bash, dksh | draft; **x86-64 Linux only** (inline assembly, call numbers) |
 | c-009 | extern, static and names between files | c-004, textools-004 | bash, dksh | draft; includes an x86-64 assembly function (add.s) |
@@ -62,6 +64,7 @@ redirection-001, find-001, then permissions-001 and -002.
 | bare-001 | Bare metal: C with no operating system | xc-001, sys-002 | bash, dksh | draft; RISC-V, clang + lld; checks layout, does not run it (QEMU optional, not required) |
 | make-001 | Make: build only what changed | c-003 | bash, dksh | draft; GNU Make 4; needs `make`, `clang` |
 | cdata-001 | A stack in an array | c-003, editor-001 | bash, dksh | draft; learner completes stack.c; needs `clang` |
+| cdata-002 | A linked list | c-011, cdata-001 | bash, dksh | draft; push, append, remove (pointer to pointer), reverse, free |
 
 ## scripting (DKSH track first)
 

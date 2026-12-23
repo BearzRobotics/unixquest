@@ -1,0 +1,44 @@
+schema_version = 1
+
+[lesson]
+id = "c-011"
+title = "Memory on the heap: malloc and free"
+category = "c"
+revision = 1
+difficulty = 5
+xp = 300
+estimated_minutes = 60
+shells = ["bash", "dksh"]
+prerequisites = ["c-010"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+requires = ["clang"]
+
+[[fixtures]]
+source = "vec.h"
+path = "vec.h"
+mode = "0644"
+
+[[fixtures]]
+source = "vec.c"
+path = "vec.c"
+mode = "0644"
+
+[[fixtures]]
+source = "main.c"
+path = "main.c"
+mode = "0644"
+
+[[objectives]]
+id = "built"
+description = "Build main.c and vec.c, with -Wall -Wextra, into a program called vec."
+check = { type = "file_mode", path = "vec", mode = "0755" }
+
+[[objectives]]
+id = "behaviour"
+description = "Complete the three TODO steps in vec.c, run vec and save its output in result.txt."
+check = { type = "file_contents", path = "result.txt", text = "grow to 2\ngrow to 4\ngrow to 8\ngrow to 16\nlen=10 cap=16\nget(3)=4\nsum=55\nfreed=1\n" }

@@ -1,0 +1,44 @@
+schema_version = 1
+
+[lesson]
+id = "c-010"
+title = "Structs: your own data types"
+category = "c"
+revision = 1
+difficulty = 4
+xp = 250
+estimated_minutes = 55
+shells = ["bash", "dksh"]
+prerequisites = ["c-007"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+requires = ["clang"]
+
+[[fixtures]]
+source = "shapes.h"
+path = "shapes.h"
+mode = "0644"
+
+[[fixtures]]
+source = "shapes.c"
+path = "shapes.c"
+mode = "0644"
+
+[[fixtures]]
+source = "main.c"
+path = "main.c"
+mode = "0644"
+
+[[objectives]]
+id = "built"
+description = "Build main.c and shapes.c, with -Wall -Wextra, into a program called shapes."
+check = { type = "file_mode", path = "shapes", mode = "0755" }
+
+[[objectives]]
+id = "behaviour"
+description = "Complete the four TODO functions in shapes.c, run shapes and save its output in result.txt."
+check = { type = "file_contents", path = "result.txt", text = "p=(3,4)\narea=12\ninside=1\noutside=0\nedge=0\nmoved=(5,6)\npoint=8 rect=16\nspread=12 tight=8\n" }

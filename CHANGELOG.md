@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- C track: c-010 Structs, c-011 Memory on the heap (malloc, realloc, free) and cdata-002 A linked list
+  (draft). Same format as before: the learner completes a C file and the checked result is the
+  program's output.
+
 - C systems track (draft, new path "C: systems programming"): sys-001 system calls through the C
   wrappers, sys-002 raw system calls with inline assembly and no libc (x86-64 only), c-009 extern,
   static and linking by name (with an assembly function), xc-001 cross compiling with
