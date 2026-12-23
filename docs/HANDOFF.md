@@ -6,8 +6,8 @@ Written 2026-12-22 at commit `2ee0468` on `main`, for whoever picks the project 
 traps. Nothing here replaces those rules.
 
 Repository: https://github.com/BearzRobotics/unixquest (public, GPL-2.0-only).
-Release `v0.1.0` is tagged and published. Everything after it is under "Unreleased" in
-`CHANGELOG.md`.
+Release `v0.2.0` is tagged and published. Later changes go under "Unreleased" in
+`CHANGELOG.md`. Packaging and runtime dependencies are in `docs/PACKAGING.md`.
 
 ## What unixquest is
 

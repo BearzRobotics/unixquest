@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.2.0 - 2026-12-23
+
+- Packaging: docs/PACKAGING.md lists the install layout and every runtime dependency.
+
 - C track (draft): c-012 file I/O with stdio, make-002 variables, pattern rules and header
   dependencies (checked with `make -n`), cdata-003 queue in a ring buffer, cdata-004 hash table.
 

@@ -1,7 +1,7 @@
 # Launcher
 
 `unixquest` is the command-line launcher, a small dksh script that calls
-`src/cli.dksh`. Run it from a checkout with dksh 0.16.0-alpha.5 on the path:
+`src/cli.dksh`. Run it from a checkout with dksh 0.16.0-alpha.6 or newer on the path:
 
 ```sh
 bin/unixquest                         # the menu

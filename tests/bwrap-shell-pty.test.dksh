@@ -400,8 +400,8 @@ test "Escape quits from the home menu and goes back one screen elsewhere" {
 test "in a practice lab Escape asks once and a second Escape leaves, instead of trapping the learner" {
 	runIf(fn() {
 		var down = "\\033[B"
-		var toLab = [[1.0, "\\n"], [1.0, "${down}${down}${down}\\n"], [1.5, "\\n"], [4.0, ESC]]
-		# Lab menu, Escape (asks), Escape (leaves), then lesson menu and home: quits.
+		var toLab = [[1.0, "\\n"], [1.0, "${down}${down}${down}\\n"], [1.5, "\\n"], [4.0, "\\n"], [1.5, ESC]]
+		# The "lab ready" message waits for a key (Enter above). Then: Escape (asks), Escape (leaves), then lesson menu and home: quits.
 		var keys = toLab + [[1.5, ESC], [1.5, ESC], [1.0, ESC]]
 		assert(escSession(keys) == "EXITED-0", "two Escapes must leave the lab")
 	})

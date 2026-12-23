@@ -8,7 +8,8 @@ disposable laboratories, realistic troubleshooting and practical examinations.
 
 ## Status
 
-Early development; there is no installer. What exists today:
+Early development; there is no installer. To package it, with the full list of programs it
+uses, see [docs/PACKAGING.md](docs/PACKAGING.md). What exists today:
 
 - A menu (`bin/unixquest`) to follow learning paths, read lessons, get hints one
   at a time, see solutions, practise in a disposable **practice lab**, and view
@@ -29,7 +30,8 @@ Early development; there is no installer. What exists today:
   (see docs/manpages/unixquest.md).
 - A lesson engine, validator and backend contract (docs/BACKEND-CONTRACT.md),
   tested against a fake backend and against the real bubblewrap backend.
-- Eleven draft lessons for complete beginners under `curriculum/`.
+- 70 draft lessons under `curriculum/`: fundamentals, text tools, Bash and DKSH
+  scripting, missions, C, Make and systems programming.
 - Test and verification scripts under `tests/` (run all with
   `tests/run-tests.sh`), and a record of what has been
   verified about dksh in docs/DKSH-COMPATIBILITY.md.
