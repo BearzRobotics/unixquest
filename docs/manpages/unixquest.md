@@ -42,7 +42,7 @@ work. It must be the only argument, or follow `validate-content`. In any other
 position with extra arguments it is a usage error.
 
 **--version**
-: Print `unixquest VERSION` (currently `0.2.0`) and exit 0. It must be the
+: Print `unixquest VERSION` (currently `0.3.0`) and exit 0. It must be the
 only argument.
 
 **--content** *DIR*

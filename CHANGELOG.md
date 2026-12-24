@@ -2,11 +2,15 @@
 
 ## Unreleased
 
+## 0.3.0 - 2026-12-23
+
+- Packaging: no new dependencies. regex-003 needs a `grep` with `-P` (GNU grep built with PCRE2).
+
 - Lesson code is laid out over several lines (one statement per line) in lessons, hints,
   solutions and example files. The screen checker accepts commands continued with `> `.
 
 - New path "Regular expressions" (draft): regex-001 basic, regex-002 extended and regex-003
-  Perl style, each with its strengths and weaknesses. regex-003 needs `perl`.
+  Perl style, each with its strengths and weaknesses. regex-003 uses `grep -P`.
 
 ## 0.2.0 - 2026-12-23
 
