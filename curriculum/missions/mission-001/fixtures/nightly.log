@@ -1,0 +1,2 @@
+job=nightly start
+job=nightly status=FAILED reason=disk quota

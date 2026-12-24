@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Fixed: 18 lesson fixture files named `*.log` were ignored by git, so the 0.1.0 to 0.3.0
+  archives lack them and the lessons using them do not load. `tests/check-tracked.sh`
+  now fails if any file under `curriculum/` or `tests/` is ignored or untracked.
+
 ## 0.3.0 - 2026-12-23
 
 - Packaging: no new dependencies. regex-003 needs a `grep` with `-P` (GNU grep built with PCRE2).

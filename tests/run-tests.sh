@@ -18,6 +18,7 @@ run() {
 for t in content library progress achievements markdown highlight settings reference engine validator-v2 validator-v3 validator-v4 tui cli doctor bwrap bwrap-labs bwrap-inspect bwrap-engine bwrap-engine-v2 bwrap-judge bwrap-shell bwrap-shell-pty tui-pty; do
   run dksh --test "tests/$t.test.dksh"
 done
+run tests/check-tracked.sh
 run dksh tests/verify-solutions.dksh
 run dksh tests/verify-transcripts.dksh
 run tests/probes/run-all.sh

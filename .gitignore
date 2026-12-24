@@ -6,6 +6,9 @@
 /.local/
 /state/
 *.log
+# Lesson fixtures and test files are content, whatever their name.
+!curriculum/**
+!tests/**
 *.img
 *.qcow2
 *.iso
