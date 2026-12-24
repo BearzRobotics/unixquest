@@ -6,7 +6,9 @@ Written 2026-12-22 at commit `2ee0468` on `main`, for whoever picks the project 
 traps. Nothing here replaces those rules.
 
 Repository: https://github.com/BearzRobotics/unixquest (public, GPL-2.0-only).
-Release `v0.3.0` is tagged and published (2026-12-23); its full run passed on dksh alpha.6. Later changes go under "Unreleased" in
+Release `v0.3.1` is tagged and published (2026-12-24). The 0.1.0 to 0.3.0 archives are missing
+18 `*.log` fixture files; `tests/check-tracked.sh` guards against that. Test a release from
+its archive, not only from the working copy. Later changes go under "Unreleased" in
 `CHANGELOG.md`. Packaging and runtime dependencies are in `docs/PACKAGING.md`.
 
 ## What unixquest is
