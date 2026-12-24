@@ -22,7 +22,7 @@ then saves progress and XP.
 | Area | State |
 | --- | --- |
 | Lab backend | bubblewrap (`src/bwrap.dksh`). Refuses to launch if isolation is missing. Podman and QEMU are not started. |
-| Content | 70 lessons: fundamentals 16, text 7, scripting 22 (Bash 10, DKSH 12), missions 3, C and systems 22. Learning paths in `curriculum/paths.toml`. |
+| Content | 73 lessons: fundamentals 16, text 10, scripting 22 (Bash 10, DKSH 12), missions 3, C and systems 22. Learning paths in `curriculum/paths.toml`. |
 | Schemas | Lesson schema v1 to v4 (see `docs/LESSON-FORMAT.md`). `environment.requires` (programs a lesson needs) is an additive field, not a version bump. |
 | UI | Two-pane screens (left menu, right Markdown page) for every menu. Rendered Markdown, syntax colour, 80-column pages (wider code blocks allowed). |
 | Progress | Auto-saved after every lesson (atomic, locked JSON in the XDG data dir). Backups and restore in Settings. |
@@ -73,9 +73,11 @@ Last confirmed results (Ubuntu 26.04, dksh 0.16.0-alpha.6, bash 5.3.9, clang 21.
   highlight 8, settings 5, reference 4, tui 33, cli 30; all pass.
 - `verify-transcripts` passes for every lesson added this session (checked per lesson).
 
-**Full run, 2026-12-23** (at `bf91863`, before the regex lessons): `tests/run-tests.sh` passed:
-344 tests in the unit and sandbox files, `verify-solutions` 0 failures, `verify-transcripts`
-1578 checks with 0 failures, probes all passed.
+**Full runs, 2026-12-23:** `tests/run-tests.sh` passed on dksh 0.16.0-alpha.6 (at `bf91863`)
+and, after the regex lessons and the multi-line layout, on an unreleased 0.16.0-alpha.7 build
+(dksh `4ffd599`): 344 tests, `verify-solutions` 0 failures, `verify-transcripts` 1726 checks
+with 0 failures, probes all passed. The minimum stays alpha.6. The reformatted lessons have not
+had their own full run on alpha.6; their screens, solutions and content tests passed on it.
 
 Do not edit `curriculum/` or `tests/` while a long run is in progress; it reads them live.
 
@@ -163,7 +165,7 @@ To add a lesson with the repository's standards:
 
 ## Suggested next steps, in order
 
-1. Lay out lesson code over several lines (no crammed one-liners; the user asked).
+1. Ask the user to skim the reformatted lessons; keep new code one statement per line.
 2. Run the C, Make and systems lessons through the FenrirOS lab (copy the repo to a `/tmp`
    directory there; remove it afterwards). Fix text that differs on musl.
 3. Add `requires` to `textools-004` and `editor-001`; write tests for `src/tools.dksh` and the
