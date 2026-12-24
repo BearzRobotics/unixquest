@@ -73,9 +73,9 @@ Last confirmed results (Ubuntu 26.04, dksh 0.16.0-alpha.6, bash 5.3.9, clang 21.
   highlight 8, settings 5, reference 4, tui 33, cli 30; all pass.
 - `verify-transcripts` passes for every lesson added this session (checked per lesson).
 
-**Not re-run on the final tree:** the full `tests/run-tests.sh`; the bwrap, pty and
-engine test files; the probes. The last full green run was before the Reference,
-Settings, tools and C-lesson work.
+**Full run, 2026-12-23** (at `bf91863`, before the regex lessons): `tests/run-tests.sh` passed:
+344 tests in the unit and sandbox files, `verify-solutions` 0 failures, `verify-transcripts`
+1578 checks with 0 failures, probes all passed.
 
 Do not edit `curriculum/` or `tests/` while a long run is in progress; it reads them live.
 
@@ -163,7 +163,7 @@ To add a lesson with the repository's standards:
 
 ## Suggested next steps, in order
 
-1. Run `tests/run-tests.sh` on the current tree (no edits meanwhile) and record the result.
+1. Lay out lesson code over several lines (no crammed one-liners; the user asked).
 2. Run the C, Make and systems lessons through the FenrirOS lab (copy the repo to a `/tmp`
    directory there; remove it afterwards). Fix text that differs on musl.
 3. Add `requires` to `textools-004` and `editor-001`; write tests for `src/tools.dksh` and the

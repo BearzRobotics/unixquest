@@ -1,0 +1,59 @@
+schema_version = 1
+
+[lesson]
+id = "regex-003"
+title = "Regular expressions: the Perl kind"
+category = "text"
+revision = 1
+difficulty = 4
+xp = 100
+estimated_minutes = 30
+shells = ["bash", "dksh"]
+prerequisites = ["regex-002"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+requires = ["perl"]
+
+[[fixtures]]
+source = "animals.txt"
+path = "animals.txt"
+mode = "0644"
+
+[[fixtures]]
+source = "users.txt"
+path = "users.txt"
+mode = "0644"
+
+[[fixtures]]
+source = "prices.txt"
+path = "prices.txt"
+mode = "0644"
+
+[[fixtures]]
+source = "draft.txt"
+path = "draft.txt"
+mode = "0644"
+
+[[objectives]]
+id = "words"
+description = "Save the lines of animals.txt that contain cat as a whole word in cats.txt."
+check = { type = "file_contents", path = "cats.txt", text = "the cat sat\ncat, then dog\n" }
+
+[[objectives]]
+id = "quoted"
+description = "Save the first quoted value of each line of users.txt, without quotes, in first.txt."
+check = { type = "file_contents", path = "first.txt", text = "ada\ngrace\n" }
+
+[[objectives]]
+id = "usd"
+description = "Save each number in prices.txt that is followed by USD, one per line, in usd.txt."
+check = { type = "file_contents", path = "usd.txt", text = "3\n25\n4\n" }
+
+[[objectives]]
+id = "doubled"
+description = "Save the lines of draft.txt that repeat a word twice in a row in doubled.txt."
+check = { type = "file_contents", path = "doubled.txt", text = "this is is wrong\nover the the hill\n" }

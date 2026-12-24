@@ -1,0 +1,3 @@
+pen 3 USD, cap 12 EUR
+bag 25 USD
+box 7 GBP, map 4 USD

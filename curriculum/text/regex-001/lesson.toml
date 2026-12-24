@@ -1,0 +1,58 @@
+schema_version = 1
+
+[lesson]
+id = "regex-001"
+title = "Regular expressions: the basic kind"
+category = "text"
+revision = 1
+difficulty = 3
+xp = 100
+estimated_minutes = 25
+shells = ["bash", "dksh"]
+prerequisites = ["grep-001"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+
+[[fixtures]]
+source = "server.log"
+path = "server.log"
+mode = "0644"
+
+[[fixtures]]
+source = "files.txt"
+path = "files.txt"
+mode = "0644"
+
+[[fixtures]]
+source = "codes.txt"
+path = "codes.txt"
+mode = "0644"
+
+[[fixtures]]
+source = "spaced.txt"
+path = "spaced.txt"
+mode = "0644"
+
+[[objectives]]
+id = "starts"
+description = "Save the lines of server.log that begin with ERROR in errors.txt."
+check = { type = "file_contents", path = "errors.txt", text = "ERROR disk full\nERROR fan stopped\n" }
+
+[[objectives]]
+id = "ends"
+description = "Save the names in files.txt that end in .conf, with a real dot, in configs.txt."
+check = { type = "file_contents", path = "configs.txt", text = "app.conf\nnet.conf\n" }
+
+[[objectives]]
+id = "codes"
+description = "Save the lines of codes.txt that are exactly two capital letters then one digit in valid.txt."
+check = { type = "file_contents", path = "valid.txt", text = "AB1\nXY9\nMN0\n" }
+
+[[objectives]]
+id = "spaces"
+description = "Save spaced.txt with each run of spaces turned into one space in clean.txt."
+check = { type = "file_contents", path = "clean.txt", text = "alpha one\nbeta two\ngamma three\n" }

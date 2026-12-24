@@ -1,0 +1,58 @@
+schema_version = 1
+
+[lesson]
+id = "regex-002"
+title = "Regular expressions: the extended kind"
+category = "text"
+revision = 1
+difficulty = 3
+xp = 100
+estimated_minutes = 25
+shells = ["bash", "dksh"]
+prerequisites = ["regex-001"]
+
+[environment]
+backend = "bubblewrap"
+profile = "generic-linux"
+network = false
+root = false
+
+[[fixtures]]
+source = "addresses.txt"
+path = "addresses.txt"
+mode = "0644"
+
+[[fixtures]]
+source = "paint.txt"
+path = "paint.txt"
+mode = "0644"
+
+[[fixtures]]
+source = "events.log"
+path = "events.log"
+mode = "0644"
+
+[[fixtures]]
+source = "people.txt"
+path = "people.txt"
+mode = "0644"
+
+[[objectives]]
+id = "addresses"
+description = "Save the lines of addresses.txt that are only four groups of one to three digits joined by dots in ips.txt."
+check = { type = "file_contents", path = "ips.txt", text = "10.0.0.1\n192.168.1.20\n8.8.8.8\n" }
+
+[[objectives]]
+id = "spelling"
+description = "Save the lines of paint.txt that say color or colour in spelled.txt."
+check = { type = "file_contents", path = "spelled.txt", text = "color red\ncolour blue\n" }
+
+[[objectives]]
+id = "alerts"
+description = "Save the lines of events.log that begin with WARN or ERROR in alerts.txt."
+check = { type = "file_contents", path = "alerts.txt", text = "ERROR disk\nWARN heat\n" }
+
+[[objectives]]
+id = "names"
+description = "Save people.txt with each name written as First Last in names.txt."
+check = { type = "file_contents", path = "names.txt", text = "Ada Lovelace\nGrace Hopper\nDennis Ritchie\n" }

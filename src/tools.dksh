@@ -8,6 +8,7 @@
 # /usr/bin/NAME exists.
 
 const PACKAGES = {
+	perl: {apt: "perl", dnf: "perl", pacman: "perl", apk: "perl"},
 	awk: {apt: "gawk", dnf: "gawk", pacman: "gawk", apk: "gawk"},
 	gcc: {apt: "gcc", dnf: "gcc", pacman: "gcc", apk: "gcc musl-dev"},
 	cc: {apt: "gcc", dnf: "gcc", pacman: "gcc", apk: "gcc musl-dev"},

@@ -30,7 +30,7 @@ uses, see [docs/PACKAGING.md](docs/PACKAGING.md). What exists today:
   (see docs/manpages/unixquest.md).
 - A lesson engine, validator and backend contract (docs/BACKEND-CONTRACT.md),
   tested against a fake backend and against the real bubblewrap backend.
-- 70 draft lessons under `curriculum/`: fundamentals, text tools, Bash and DKSH
+- 73 draft lessons under `curriculum/`: fundamentals, text tools, regular expressions, Bash and DKSH
   scripting, missions, C, Make and systems programming.
 - Test and verification scripts under `tests/` (run all with
   `tests/run-tests.sh`), and a record of what has been

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- New path "Regular expressions" (draft): regex-001 basic, regex-002 extended and regex-003
+  Perl style, each with its strengths and weaknesses. regex-003 needs `perl`.
+
 ## 0.2.0 - 2026-12-23
 
 - Packaging: docs/PACKAGING.md lists the install layout and every runtime dependency.
