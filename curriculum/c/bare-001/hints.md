@@ -1,6 +1,12 @@
 # Hints
 
-1. `put_text`: `while (*s != '\0') { *uart = (unsigned char)*s; s++; }`.
+1. `put_text`:
+   ```c
+   while (*s != '\0') {
+     *uart = (unsigned char)*s;
+     s++;
+   }
+   ```
 2. In `_start` call `put_text("hello from bare metal\n");` before the endless loop.
 3. In `link.ld` add `. = 0x80000000;` as the first line inside `SECTIONS { ... }`.
 4. Build with the long command from Step 5, including `-mcmodel=medany`.

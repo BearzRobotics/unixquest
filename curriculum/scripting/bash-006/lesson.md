@@ -30,7 +30,9 @@ other. A function lets you write them once, give them a name, and use the name
 everywhere:
 
 ```text
-toF() { echo $(( $1 * 9 / 5 + 32 )); }
+toF() {
+  echo $(( $1 * 9 / 5 + 32 ))
+}
 
 toF 0 ------> prints 32
 toF 100 ----> prints 212
@@ -53,14 +55,21 @@ shared with the rest of the script unless you declare them `local`.
 **Step 1.** Define and call a function. Bash reads the definition first; the call comes after it:
 
 ```console
-$ double() { echo $(( $1 * 2 )); }; double 21
+$ double() {
+>   echo $(( $1 * 2 ))
+> }
+$ double 21
 42
 ```
 
 **Step 2.** Capture the printed answer with `$( )`:
 
 ```console
-$ double() { echo $(( $1 * 2 )); }; x=$(double 4); echo "x is $x"
+$ double() {
+>   echo $(( $1 * 2 ))
+> }
+$ x=$(double 4)
+$ echo "x is $x"
 x is 8
 ```
 
@@ -68,9 +77,18 @@ x is 8
 `if` or `$?`:
 
 ```console
-$ isodd() { [ $(( $1 % 2 )) -eq 1 ]; }; if isodd 7; then echo "7 is odd"; fi
+$ isodd() {
+>   [ $(( $1 % 2 )) -eq 1 ]
+> }
+$ if isodd 7; then
+>   echo "7 is odd"
+> fi
 7 is odd
-$ isodd() { [ $(( $1 % 2 )) -eq 1 ]; }; isodd 8; echo $?
+$ isodd() {
+>   [ $(( $1 % 2 )) -eq 1 ]
+> }
+$ isodd 8
+$ echo $?
 1
 ```
 
@@ -78,7 +96,16 @@ $ isodd() { [ $(( $1 % 2 )) -eq 1 ]; }; isodd 8; echo $?
 functions. This one finds the biggest number:
 
 ```console
-$ maxOf() { local best=$1 x; for x in "$@"; do if [ "$x" -gt "$best" ]; then best=$x; fi; done; echo "$best"; }; maxOf 3 9 2
+$ maxOf() {
+>   local best=$1 x
+>   for x in "$@"; do
+>     if [ "$x" -gt "$best" ]; then
+>       best=$x
+>     fi
+>   done
+>   echo "$best"
+> }
+$ maxOf 3 9 2
 9
 ```
 
@@ -86,10 +113,22 @@ $ maxOf() { local best=$1 x; for x in "$@"; do if [ "$x" -gt "$best" ]; then bes
 variable is left alone:
 
 ```console
-$ total=100; f() { local total=1; total=$((total + 1)); echo $total; }; f; echo $total
+$ total=100
+$ f() {
+>   local total=1
+>   total=$((total + 1))
+>   echo $total
+> }
+$ f
 2
+$ echo $total
 100
-$ total=100; g() { total=$((total + 1)); }; g; echo $total
+$ total=100
+$ g() {
+>   total=$((total + 1))
+> }
+$ g
+$ echo $total
 101
 ```
 
@@ -105,7 +144,12 @@ $ echo $(( 7 / 2 )) $(( 37 * 9 / 5 ))
 other things inside one, or print them to standard error with `>&2`:
 
 ```console
-$ f() { echo "working" >&2; echo 42; }; x=$(f 2> /dev/null); echo "x=$x"
+$ f() {
+>   echo "working" >&2
+>   echo 42
+> }
+$ x=$(f 2> /dev/null)
+$ echo "x=$x"
 x=42
 ```
 

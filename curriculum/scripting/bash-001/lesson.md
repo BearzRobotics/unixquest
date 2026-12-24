@@ -53,10 +53,18 @@ the value back with a dollar sign: `$name`. **Always put the dollar in double qu
 
 ## Walkthrough
 
-**Step 1.** Make a script with `printf`. `\n` is a line break:
+**Step 1.** Make a script. `cat > practice.sh <<'DONE'` means "put the lines that
+follow into `practice.sh`, until a line that says only `DONE`". Type each line and
+press Enter. While it waits, the shell starts each new line with `>`:
+
+```text
+cat > practice.sh <<'DONE'
+#!/usr/bin/env bash
+echo "Hello from a script"
+DONE
+```
 
 ```console
-$ printf '#!/usr/bin/env bash\necho "Hello from a script"\n' > practice.sh
 $ cat practice.sh
 #!/usr/bin/env bash
 echo "Hello from a script"
@@ -89,8 +97,14 @@ path and does not find yours.
 **Step 4.** Arguments. `$1` is the first, `$#` counts them, and `"$@"` is all of them with
 their spaces kept:
 
+```text
+cat > practice.sh <<'DONE'
+#!/usr/bin/env bash
+echo "count: $#, first: $1"
+DONE
+```
+
 ```console
-$ printf '#!/usr/bin/env bash\necho "count: $#, first: $1"\n' > practice.sh
 $ ./practice.sh red green
 count: 2, first: red
 $ ./practice.sh 'red apple'
@@ -100,8 +114,15 @@ count: 1, first: red apple
 **Step 5.** A default value. `${1:-world}` means "`$1`, or `world` when `$1` is empty or
 missing":
 
+```text
+cat > practice.sh <<'DONE'
+#!/usr/bin/env bash
+name=${1:-nobody}
+echo "I am $name"
+DONE
+```
+
 ```console
-$ printf '#!/usr/bin/env bash\nname=${1:-nobody}\necho "I am $name"\n' > practice.sh
 $ ./practice.sh
 I am nobody
 $ ./practice.sh Mia
@@ -111,8 +132,15 @@ I am Mia
 **Step 6.** Always quote the variable. This script prints its first argument twice, once
 without quotes and once with them:
 
+```text
+cat > practice.sh <<'DONE'
+#!/usr/bin/env bash
+printf "[%s]\n" $1
+printf "[%s]\n" "$1"
+DONE
+```
+
 ```console
-$ printf '#!/usr/bin/env bash\nprintf "[%%s]\\n" $1\nprintf "[%%s]\\n" "$1"\n' > practice.sh
 $ ./practice.sh 'two  words'
 [two]
 [words]

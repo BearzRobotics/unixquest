@@ -6,20 +6,15 @@ stays a backslash and an `n` in the file, which is what DKSH expects (a script c
 contain a single quote inside this form):
 
 ```text
-$ cat > shout.dksh <<< 'var opts = cli.parse({
-  "upper": {"type": "bool", "short": "u", "help": "use capital letters"},
-  "prefix": {"type": "string", "short": "p", "default": "", "help": "text to put in front"},
-}, {"about": "Prints its words on one line."})
+cat > shout.dksh <<< 'var opts = cli.parse({"upper": {"type": "bool", "short": "u"}, "prefix": {"type": "string", "short": "p", "default": ""}}, {"about": "Prints its words."})
 var line = text.join(opts.args, " ")
-if (opts.upper) { line = text.upper(line) }
+if (opts.upper) {
+  line = text.upper(line)
+}
 print("${opts.prefix}${line}\n")'
 ```
 
-The same script as one line, which you can type in a single command, and a test of
-it:
-
 ```console
-$ echo 'var opts = cli.parse({"upper": {"type": "bool", "short": "u"}, "prefix": {"type": "string", "short": "p", "default": ""}}, {"about": "Prints its words."}); var line = text.join(opts.args, " "); if (opts.upper) { line = text.upper(line) }; print("${opts.prefix}${line}\n")' > shout.dksh
 $ dksh shout.dksh hello world
 hello world
 $ dksh shout.dksh -u hello world

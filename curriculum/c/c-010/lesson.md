@@ -30,7 +30,10 @@ Finish "Pointers and arrays". `r->width` is a pointer idea you met there (`s->to
 Without structs you would carry `x` and `y` around separately. A struct keeps them together:
 
 ```text
-   struct point { int x; int y; };          sizeof = 8
+   struct point {                    sizeof = 8
+       int x;
+       int y;
+   };
 
    offset:    0         4
             +---------+---------+
@@ -41,7 +44,11 @@ Without structs you would carry `x` and `y` around separately. A struct keeps th
 Structs can hold structs. A `rect` holds a `point`, then two ints:
 
 ```text
-   struct rect { struct point top_left; int width; int height; };   sizeof = 16
+   struct rect {                     sizeof = 16
+       struct point top_left;
+       int width;
+       int height;
+   };
 
    offset:    0         4         8         12
             +---------+---------+---------+---------+
@@ -57,7 +64,11 @@ change it. A function that **does** change it, such as `rect_move`, takes a plai
 Padding. The compiler places each field at a multiple of its own size:
 
 ```text
-   struct spread { char a; int n; char b; };            sizeof = 12
+   struct spread {                   sizeof = 12
+       char a;
+       int n;
+       char b;
+   };
 
    offset:  0    1  2  3    4         8    9  10 11
           +----+--+--+--+---------+----+--+--+--+
@@ -65,7 +76,11 @@ Padding. The compiler places each field at a multiple of its own size:
           +----+--+--+--+---------+----+--+--+--+
                  (3 bytes lost)          (3 bytes lost: the whole struct is a multiple of 4)
 
-   struct tight { int n; char a; char b; };              sizeof = 8
+   struct tight {                    sizeof = 8
+       int n;
+       char a;
+       char b;
+   };
 
    offset:  0         4    5    6  7
           +---------+----+----+--+--+

@@ -51,10 +51,15 @@ Because DKSH stops at a failing command, you must decide what each failure means
 **Step 1.** Look at `words.txt` with `cat words.txt`. Three lines contain `apple`, none contain
 `kiwi`.
 
-**Step 2.** See the failure. This one-line script prints a count and ends at the `grep`:
+**Step 2.** See the failure. This script prints a count and ends at the `grep`:
+
+```text
+cat > stops.dksh <<< 'print("start\n")
+grep -c kiwi words.txt
+print("end\n")'
+```
 
 ```console
-$ echo 'print("start\n"); grep -c kiwi words.txt; print("end\n")' > stops.dksh
 $ print("${status(dksh stops.dksh 2> /dev/null)}\n")
 start
 0
@@ -106,7 +111,10 @@ not read:
 
 ```text
 var r = capture(grep -c -F -- $word $target)
-if (r.status > 1) { print("cannot read ${target}\n"); exit(3) }
+if (r.status > 1) {
+  print("cannot read ${target}\n")
+  exit(3)
+}
 print(r.out + "\n")
 ```
 

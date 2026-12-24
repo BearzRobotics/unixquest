@@ -77,8 +77,16 @@ $ print("${path.stat("notes.txt").size} ${path.stat("empty.txt").size}\n")
 **Step 3.** A script with two outcomes. Everything between the braces `{ }` belongs to
 that branch:
 
+```text
+cat > t.dksh <<< 'var p = args[0]
+if (path.type(p) == null) {
+  print("nothing\n")
+} else {
+  print("something\n")
+}'
+```
+
 ```console
-$ echo 'var p = args[0]; if (path.type(p) == null) { print("nothing\n") } else { print("something\n") }' > t.dksh
 $ dksh t.dksh notes.txt
 something
 $ dksh t.dksh ghost
@@ -88,8 +96,18 @@ nothing
 **Step 4.** Three or more outcomes use `else if`. The first condition that is true
 wins, and the rest are skipped, so put the most specific case first:
 
+```text
+cat > t.dksh <<< 'var n = int(args[0])
+if (n < 0) {
+  print("negative\n")
+} else if (n == 0) {
+  print("zero\n")
+} else {
+  print("positive\n")
+}'
+```
+
 ```console
-$ echo 'var n = int(args[0]); if (n < 0) { print("negative\n") } else if (n == 0) { print("zero\n") } else { print("positive\n") }' > t.dksh
 $ dksh t.dksh -5
 negative
 $ dksh t.dksh 0
@@ -104,8 +122,16 @@ as a number. Arguments always arrive as text.
 **Step 5.** Combine conditions with `&&` and `||`. DKSH stops looking as soon as the
 answer is known, so `a && b` never evaluates `b` when `a` is false:
 
+```text
+cat > t.dksh <<< 'var n = int(args[0])
+if (n >= 10 && n <= 99) {
+  print("two digits\n")
+} else {
+  print("not two digits\n")
+}'
+```
+
 ```console
-$ echo 'var n = int(args[0]); if (n >= 10 && n <= 99) { print("two digits\n") } else { print("not two digits\n") }' > t.dksh
 $ dksh t.dksh 42
 two digits
 $ dksh t.dksh 7
@@ -115,8 +141,17 @@ not two digits
 **Step 6.** Give a condition a name when it is long. It stays readable, and a
 `bool` is just a value:
 
+```text
+cat > t.dksh <<< 'var name = args[0]
+var hidden = text.startsWith(name, ".")
+if (hidden) {
+  print("hidden\n")
+} else {
+  print("visible\n")
+}'
+```
+
 ```console
-$ echo 'var name = args[0]; var hidden = text.startsWith(name, "."); if (hidden) { print("hidden\n") } else { print("visible\n") }' > t.dksh
 $ dksh t.dksh .secret
 hidden
 $ dksh t.dksh notes.txt

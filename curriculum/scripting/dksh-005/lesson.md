@@ -56,8 +56,13 @@ green 3
 
 **Step 2.** Visit every item with `for`:
 
+```text
+cat > t.dksh <<< 'for (colour in ["red", "green", "blue"]) {
+  print("I like ${colour}\n")
+}'
+```
+
 ```console
-$ echo 'for (colour in ["red", "green", "blue"]) { print("I like ${colour}\n") }' > t.dksh
 $ dksh t.dksh
 I like red
 I like green
@@ -67,8 +72,13 @@ I like blue
 **Step 3.** A range makes numbers. It starts at the first number and stops *before*
 the last:
 
+```text
+cat > t.dksh <<< 'for (i in 1..4) {
+  print("${i}\n")
+}'
+```
+
 ```console
-$ echo 'for (i in 1..4) { print("${i}\n") }' > t.dksh
 $ dksh t.dksh
 1
 2
@@ -89,16 +99,34 @@ data/a.txt
 **Step 5.** Add things up. `total += size` means `total = total + size`. Start the total
 at 0 before the loop:
 
+```text
+cat > t.dksh <<< 'var total = 0
+for (n in [4, 5, 6]) {
+  total += n
+}
+print("${total}\n")'
+```
+
 ```console
-$ echo 'var total = 0; for (n in [4, 5, 6]) { total += n }; print("${total}\n")' > t.dksh
 $ dksh t.dksh
 15
 ```
 
 **Step 6.** `continue` jumps straight to the next item, and `break` leaves the loop:
 
+```text
+cat > t.dksh <<< 'for (n in 1..10) {
+  if (n == 2) {
+    continue
+  }
+  if (n == 5) {
+    break
+  }
+  print("${n}\n")
+}'
+```
+
 ```console
-$ echo 'for (n in 1..10) { if (n == 2) { continue }; if (n == 5) { break }; print("${n}\n") }' > t.dksh
 $ dksh t.dksh
 1
 3
@@ -108,8 +136,15 @@ $ dksh t.dksh
 **Step 7.** `while` repeats while its condition is true. Change something inside, or
 it never ends. `n -= 1` is `n = n - 1`:
 
+```text
+cat > t.dksh <<< 'var n = 3
+while (n > 0) {
+  print("${n}\n")
+  n -= 1
+}'
+```
+
 ```console
-$ echo 'var n = 3; while (n > 0) { print("${n}\n"); n -= 1 }' > t.dksh
 $ dksh t.dksh
 3
 2

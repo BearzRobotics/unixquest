@@ -85,8 +85,12 @@ number shows.
 **Step 3.** A script sets its own status with `exit(n)`. This one prints a line, then
 ends with status 4:
 
+```text
+cat > four.dksh <<< 'print("working\n")
+exit(4)'
+```
+
 ```console
-$ echo 'print("working\n"); exit(4)' > four.dksh
 $ print("${status(dksh four.dksh)}\n")
 working
 4
@@ -96,8 +100,13 @@ working
 in it failed. DKSH stops a script at the first failing command and uses that
 command's status. This script never reaches its last line:
 
+```text
+cat > stop.dksh <<< 'print("before\n")
+grep -q kiwi notes.txt
+print("after\n")'
+```
+
 ```console
-$ echo 'print("before\n"); grep -q kiwi notes.txt; print("after\n")' > stop.dksh
 $ print("${status(dksh stop.dksh 2> /dev/null)}\n")
 before
 1
@@ -110,7 +119,11 @@ separately.)
 parentheses:
 
 ```console
-$ if grep -q apple notes.txt { print("has apple\n") } else { print("no apple\n") }
+$ if grep -q apple notes.txt {
+>   print("has apple\n")
+> } else {
+>   print("no apple\n")
+> }
 has apple
 ```
 

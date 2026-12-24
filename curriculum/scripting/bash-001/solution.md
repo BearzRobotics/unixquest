@@ -2,8 +2,14 @@
 
 In the disposable lab only:
 
+```text
+cat > greet.sh <<'DONE'
+#!/usr/bin/env bash
+echo "Hello, ${1:-world}!"
+DONE
+```
+
 ```console
-$ printf '#!/usr/bin/env bash\necho "Hello, ${1:-world}!"\n' > greet.sh
 $ chmod 755 greet.sh
 $ ./greet.sh Ada
 Hello, Ada!

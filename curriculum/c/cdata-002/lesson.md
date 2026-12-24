@@ -74,7 +74,11 @@ treats both the same:
 
 ```text
    prev = NULL   cur = [3]-->[1]-->NULL
-   step: next = cur->next; cur->next = prev; prev = cur; cur = next;
+   each step:
+       next = cur->next;
+       cur->next = prev;
+       prev = cur;
+       cur = next;
 
    NULL <-- [3]     [1] --> NULL        after first step
    NULL <-- [3] <-- [1]                 after second step; head = prev = [1]

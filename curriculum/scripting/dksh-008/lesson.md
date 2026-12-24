@@ -73,8 +73,13 @@ Your scripts print with `print`, and `e.message` says what happened.
 **Step 1.** What an uncaught error does. The script stops, DKSH writes a message to
 standard error, and the status is 1:
 
+```text
+cat > t.dksh <<< 'print("start\n")
+var n = int("abc")
+print("not reached\n")'
+```
+
 ```console
-$ echo 'print("start\n"); var n = int("abc"); print("not reached\n")' > t.dksh
 $ print("${status(dksh t.dksh 2> /dev/null)}\n")
 start
 1
@@ -82,8 +87,16 @@ start
 
 **Step 2.** The same, handled. `catch (e)` receives the error; the script goes on:
 
+```text
+cat > t.dksh <<< 'try {
+  var n = int("abc")
+} catch (e) {
+  print("could not read a number\n")
+}
+print("carrying on\n")'
+```
+
 ```console
-$ echo 'try { var n = int("abc") } catch (e) { print("could not read a number\n") }; print("carrying on\n")' > t.dksh
 $ dksh t.dksh
 could not read a number
 carrying on
@@ -94,22 +107,40 @@ DKSH and may change between versions, so use it for people to read and do not co
 against it:
 
 ```text
-try { file.read("missing.txt") } catch (e) { print("${e.message}\n") }
+try {
+  file.read("missing.txt")
+} catch (e) {
+  print("${e.message}\n")
+}
 ```
 
 **Step 4.** Catch only the kind you expect. `catch (e: FileError)` ignores other kinds,
 which carry on upward, so a real bug is not hidden:
 
+```text
+cat > t.dksh <<< 'try {
+  file.read("missing.txt")
+} catch (e: FileError) {
+  print("cannot read ${e.path}\n")
+}'
+```
+
 ```console
-$ echo 'try { file.read("missing.txt") } catch (e: FileError) { print("cannot read ${e.path}\n") }' > t.dksh
 $ dksh t.dksh
 cannot read missing.txt
 ```
 
 **Step 5.** `finally` runs whatever happens. Use it for closing lines and cleanup:
 
+```text
+cat > t.dksh <<< 'try {
+  print("working\n")
+} finally {
+  print("cleaning up\n")
+}'
+```
+
 ```console
-$ echo 'try { print("working\n") } finally { print("cleaning up\n") }' > t.dksh
 $ dksh t.dksh
 working
 cleaning up
@@ -118,8 +149,22 @@ cleaning up
 **Step 6.** Raise your own error with `error("message")`. It is a plain `Error`, so a
 `catch (e)` sees it:
 
+```text
+cat > t.dksh <<< 'fn half(n) {
+  if (n % 2 != 0) {
+    error("${n} is odd")
+  }
+  return n / 2
+}
+try {
+  print("${half(8)}\n")
+  print("${half(7)}\n")
+} catch (e) {
+  print("problem: ${e.message}\n")
+}'
+```
+
 ```console
-$ echo 'fn half(n) { if (n % 2 != 0) { error("${n} is odd") }; return n / 2 }; try { print("${half(8)}\n"); print("${half(7)}\n") } catch (e) { print("problem: ${e.message}\n") }' > t.dksh
 $ dksh t.dksh
 4
 problem: 7 is odd
@@ -129,8 +174,15 @@ problem: 7 is odd
 is how DKSH stops a script when a command fails, and the same mechanism lets you
 catch it:
 
+```text
+cat > t.dksh <<< 'try {
+  grep -q kiwi /dev/null
+} catch (e: CommandError) {
+  print("grep said ${e.status}\n")
+}'
+```
+
 ```console
-$ echo 'try { grep -q kiwi /dev/null } catch (e: CommandError) { print("grep said ${e.status}\n") }' > t.dksh
 $ dksh t.dksh
 grep said 1
 ```

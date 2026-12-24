@@ -47,8 +47,13 @@ comment).
 **Step 1.** `file.lines(path)` gives the lines of a file, without the line break at the
 end of each. A `for` loop visits them:
 
+```text
+cat > t.dksh <<< 'for (line in file.lines("scores.csv")) {
+  print("[${line}]\n")
+}'
+```
+
 ```console
-$ echo 'for (line in file.lines("scores.csv")) { print("[${line}]\n") }' > t.dksh
 $ dksh t.dksh
 [# class scores]
 [mia,88]
@@ -59,8 +64,13 @@ $ dksh t.dksh
 **Step 2.** The special name `"-"` means standard input, so the same loop reads from a
 pipe:
 
+```text
+cat > t.dksh <<< 'for (line in file.lines("-")) {
+  print("[${line}]\n")
+}'
+```
+
 ```console
-$ echo 'for (line in file.lines("-")) { print("[${line}]\n") }' > t.dksh
 $ printf 'one\ntwo\n' | dksh t.dksh
 [one]
 [two]
@@ -70,8 +80,12 @@ $ printf 'one\ntwo\n' | dksh t.dksh
 for scripts that ask something. The `orelse null` keeps a missing line from being
 an error:
 
+```text
+cat > t.dksh <<< 'var first = input() orelse null
+print("first: ${first}\n")'
+```
+
 ```console
-$ echo 'var first = input() orelse null; print("first: ${first}\n")' > t.dksh
 $ printf 'hello\nworld\n' | dksh t.dksh
 first: hello
 ```
@@ -79,8 +93,12 @@ first: hello
 **Step 4.** `file.read(path)` returns the whole file as one string. `text.split(s, sep)`
 cuts it:
 
+```text
+cat > t.dksh <<< 'var whole = file.read("scores.csv")
+print("${len(text.split(whole, "\n"))}\n")'
+```
+
 ```console
-$ echo 'var whole = file.read("scores.csv"); print("${len(text.split(whole, "\n"))}\n")' > t.dksh
 $ dksh t.dksh
 5
 ```
@@ -91,8 +109,12 @@ $ dksh t.dksh
 **Step 5.** Clean and cut. `text.trim` removes spaces at the ends. `text.split(row, ",")` gives a
 list of the pieces, and `int(...)` turns one into a number:
 
+```text
+cat > t.dksh <<< 'var parts = text.split("  mia , 88 ", ",")
+print("${text.trim(parts[0])}=${int(text.trim(parts[1])) + 1}\n")'
+```
+
 ```console
-$ echo 'var parts = text.split("  mia , 88 ", ","); print("${text.trim(parts[0])}=${int(text.trim(parts[1])) + 1}\n")' > t.dksh
 $ dksh t.dksh
 mia=89
 ```
@@ -100,8 +122,12 @@ mia=89
 **Step 6.** Write to a file with `file.write(path, text)`, which replaces the file, and add
 to the end with `file.append(path, text)`:
 
+```text
+cat > t.dksh <<< 'file.write("out.txt", "one\n")
+file.append("out.txt", "two\n")'
+```
+
 ```console
-$ echo 'file.write("out.txt", "one\n"); file.append("out.txt", "two\n")' > t.dksh
 $ dksh t.dksh
 $ cat out.txt
 one
@@ -115,7 +141,10 @@ script can refuse bad input with a clear message:
 var source = "-"
 if (len(args) == 1) {
   source = args[0]
-  if (!isFile(source)) { print("${source}: not a file\n"); exit(1) }
+  if (!isFile(source)) {
+    print("${source}: not a file\n")
+    exit(1)
+  }
 }
 for (line in file.lines(source)) { ... }
 ```

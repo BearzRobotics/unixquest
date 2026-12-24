@@ -63,25 +63,39 @@ to see them all.
 **Step 1.** A test prints nothing; read its status:
 
 ```console
-$ [ -f notes.txt ]; echo $?
+$ [ -f notes.txt ]
+$ echo $?
 0
-$ [ -d notes.txt ]; echo $?
+$ [ -d notes.txt ]
+$ echo $?
 1
-$ [ -e ghost ]; echo $?
+$ [ -e ghost ]
+$ echo $?
 1
 ```
 
 **Step 2.** The usual form is `if TEST; then ...; else ...; fi`:
 
 ```console
-$ if [ -d docs ]; then echo "docs is a folder"; else echo "no folder"; fi
+$ if [ -d docs ]; then
+>   echo "docs is a folder"
+> else
+>   echo "no folder"
+> fi
 docs is a folder
 ```
 
 **Step 3.** Three or more outcomes use `elif`. The first test that is true wins:
 
 ```console
-$ n=5; if [ "$n" -lt 0 ]; then echo negative; elif [ "$n" -eq 0 ]; then echo zero; else echo positive; fi
+$ n=5
+$ if [ "$n" -lt 0 ]; then
+>   echo negative
+> elif [ "$n" -eq 0 ]; then
+>   echo zero
+> else
+>   echo positive
+> fi
 positive
 ```
 
@@ -89,7 +103,8 @@ positive
 mistake: `[ 10 = 10.0 ]` is false, because the texts differ, while `[ 10 -eq 10 ]` is true:
 
 ```console
-$ [ 10 = 10.0 ]; echo $?
+$ [ 10 = 10.0 ]
+$ echo $?
 1
 $ [ 7 -gt 3 ] && echo "7 is more than 3"
 7 is more than 3
@@ -99,7 +114,8 @@ $ [ 7 -gt 3 ] && echo "7 is more than 3"
 what a command prints:
 
 ```console
-$ size=$(wc -c < notes.txt); echo "size is $size"
+$ size=$(wc -c < notes.txt)
+$ echo "size is $size"
 size is 12
 ```
 
@@ -107,14 +123,20 @@ size is 12
 leaving the name:
 
 ```console
-$ p=docs/a.txt; echo "${p##*/}"
+$ p=docs/a.txt
+$ echo "${p##*/}"
 a.txt
 ```
 
 **Step 7.** `[[ ]]` can match a pattern. `*` means anything, so `.*` means "starts with a dot":
 
 ```console
-$ name=.secret; if [[ $name == .* ]]; then echo hidden; else echo visible; fi
+$ name=.secret
+$ if [[ $name == .* ]]; then
+>   echo hidden
+> else
+>   echo visible
+> fi
 hidden
 ```
 
@@ -122,7 +144,18 @@ hidden
 with `;;`. `*)` catches everything else:
 
 ```console
-$ n=docs; case "$n" in notes*) echo "a note" ;; docs) echo "the docs" ;; *) echo "something else" ;; esac
+$ n=docs
+$ case "$n" in
+>   notes*)
+>     echo "a note"
+>     ;;
+>   docs)
+>     echo "the docs"
+>     ;;
+>   *)
+>     echo "something else"
+>     ;;
+> esac
 the docs
 ```
 

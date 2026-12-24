@@ -3,7 +3,7 @@
 # learner should see. Each file is run once per listed shell in a fresh
 # bubblewrap workspace built from the lesson's fixtures (commands run in
 # sequence in one shell, so `cd` carries over). Commands in these blocks are
-# first-party, single-line and must succeed. Wording of error messages varies
+# first-party and must succeed; further lines of one command start with "> ". Wording of error messages varies
 # between shells and systems, so errors are shown in ```text blocks instead and
 # are NOT verified. Usage: dksh tests/verify-transcripts.dksh [lesson-id ...]
 
@@ -35,6 +35,9 @@ fn parseBlocks(p) {
 		} else if (text.startsWith(line, "$ ")) {
 			cur = {cmd: text.cut(line, "$ ")[1], expected: ""}
 			list.push(items, cur)
+		} else if (cur != null && cur.expected == "" && text.startsWith(line, "> ")) {
+			# The rest of a command typed over several lines, as the shell shows it.
+			cur.cmd = cur.cmd + "\n" + text.cut(line, "> ")[1]
 		} else if (cur != null) {
 			cur.expected = cur.expected + line + "\n"
 		}
@@ -64,7 +67,9 @@ for (cat in file.list(ROOT)) {
 			for (shell in m.lesson.shells) {
 				var ws = lab.workspace(dir, m)
 				var script = ""
-				for (it in items) { script = script + "echo @@@\n" + it.cmd + "\n" }
+				# Bash keeps $? from one command to the next, as at a real prompt.
+				var mark = shell == "bash" ? "__s=\$?; echo @@@; (exit \$__s)\n" : "echo @@@\n"
+				for (it in items) { script = script + mark + it.cmd + "\n" }
 				var r = lab.runInLab(shell, script, ws)
 				var parts = text.split(r.out + "\n", "@@@\n")
 				list.remove(parts, 0)

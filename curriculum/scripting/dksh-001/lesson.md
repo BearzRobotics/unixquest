@@ -65,10 +65,16 @@ Hello from a script
 ```
 
 **Step 3.** Use a variable. `var` makes one, and `${...}` inside double quotes
-inserts it. A semicolon separates two statements on one line:
+inserts it. A script usually has one statement on each line. `cat > FILE <<< 'TEXT'`
+puts `TEXT` into `FILE`, and the quoted text may cover several lines: press Enter
+and keep typing until you close the quote:
+
+```text
+cat > practice.dksh <<< 'var animal = "otter"
+print("I like the ${animal}\n")'
+```
 
 ```console
-$ echo 'var animal = "otter"; print("I like the ${animal}\n")' > practice.dksh
 $ dksh practice.dksh
 I like the otter
 ```
@@ -85,8 +91,15 @@ count: 2, first: red
 **Step 5.** Choose with `if`. The part in braces runs only when the condition is
 true:
 
+```text
+cat > practice.dksh <<< 'var n = "nobody"
+if (len(args) > 0) {
+  n = args[0]
+}
+print("${n}\n")'
+```
+
 ```console
-$ echo 'var n = "nobody"; if (len(args) > 0) { n = args[0] }; print("${n}\n")' > practice.dksh
 $ dksh practice.dksh
 nobody
 $ dksh practice.dksh Mia

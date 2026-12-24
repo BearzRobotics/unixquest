@@ -41,6 +41,10 @@ Assume the reader has never used a terminal. Use these headings in this order;
 
 Style rules:
 
+- Lay code out over several lines: one statement per line, with block bodies
+  indented. Do not join statements with `;` to fit a command on one line. To
+  create a file, use a `text` block that starts with `cat > FILE` (the checker
+  runs it); in a `console` block, further lines of one command start with `> `.
 - Say what to type and what you will see. Explain that `$ ` is the prompt and
   is not typed (the first lesson does this; later lessons rely on it).
 - One new idea per step. Name keys the first time (Enter, Tab, Ctrl-C).

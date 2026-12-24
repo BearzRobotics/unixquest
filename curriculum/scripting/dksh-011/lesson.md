@@ -39,7 +39,8 @@ on a full-screen terminal          without one (a pipe, or a plain terminal)
 | > start           |              1) start
 |   stop            |              2) stop
 +-------------------+              Choose [1]:
- arrows move, Enter chooses        type 2 or "st"; Enter chooses
+ arrows move, Enter chooses        type 2 or "st"
+ Enter chooses
 ```
 
 Screen-reader description: on a full-screen terminal the menu is a box with a
@@ -58,8 +59,12 @@ will see them full-screen.
 **Step 1.** `ui.menu(items, {title})` returns the *position* of the item chosen, counting
 from 0. With a pipe, type the number, or the start of a name:
 
+```text
+cat > t.dksh <<< 'var i = ui.menu(["start", "stop", "status"], {title: "Service"})
+print("${i}\n")'
+```
+
 ```console
-$ echo 'var i = ui.menu(["start", "stop", "status"], {title: "Service"}); print("${i}\n")' > t.dksh
 $ printf '2\n' | dksh t.dksh
 Service
 1) start
@@ -83,8 +88,15 @@ read, the menu gives `null` and says so on standard error.
 
 **Step 2.** `ui.confirm(question)` is true for yes and false for no. The default is no:
 
+```text
+cat > t.dksh <<< 'if (ui.confirm("Delete everything?")) {
+  print("deleted\n")
+} else {
+  print("kept\n")
+}'
+```
+
 ```console
-$ echo 'if (ui.confirm("Delete everything?")) { print("deleted\n") } else { print("kept\n") }' > t.dksh
 $ printf 'y\n' | dksh t.dksh
 Delete everything? [y/N] deleted
 $ printf '\n' | dksh t.dksh
@@ -94,8 +106,12 @@ Delete everything? [y/N] kept
 **Step 3.** `ui.input(prompt)` asks for a line of text. It adds `: ` after your prompt, and gives
 `null` when there is no more input:
 
+```text
+cat > t.dksh <<< 'var name = ui.input("Your name")
+print("Hello, ${name}!\n")'
+```
+
 ```console
-$ echo 'var name = ui.input("Your name"); print("Hello, ${name}!\n")' > t.dksh
 $ printf 'Ada\n' | dksh t.dksh
 Your name: Hello, Ada!
 ```
@@ -117,7 +133,9 @@ a full-screen terminal or the input ends, so treat `null` as "leave":
 ```text
 while (true) {
   var choice = ui.menu(items, {title: "Main menu"})
-  if (choice == null) { break }
+  if (choice == null) {
+    break
+  }
   ...
 }
 ```

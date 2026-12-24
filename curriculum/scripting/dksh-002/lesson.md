@@ -64,8 +64,12 @@ $ dksh a.dksh red 'green apple'
 describes the options. Each has a name, a `type`, a `short` letter, and help text.
 The second part gives the script's `about` line for `--help`:
 
+```text
+cat > a.dksh <<< 'var o = cli.parse({"loud": {"type": "bool", "short": "l", "help": "shout"}}, {"about": "A demo."})
+print("loud=${o.loud} words=${o.args}\n")'
+```
+
 ```console
-$ echo 'var o = cli.parse({"loud": {"type": "bool", "short": "l", "help": "shout"}}, {"about": "A demo."}); print("loud=${o.loud} words=${o.args}\n")' > a.dksh
 $ dksh a.dksh hello there
 loud=false words=["hello", "there"]
 $ dksh a.dksh -l hello there
@@ -78,8 +82,12 @@ between the words.
 **Step 3.** An option with a value uses `"type": "string"` (text) or `"type": "int"`
 (a whole number). `default` is what you get when the option is not given:
 
+```text
+cat > a.dksh <<< 'var o = cli.parse({"times": {"type": "int", "short": "n", "default": 1}}, {})
+print("${o.times + 1}\n")'
+```
+
 ```console
-$ echo 'var o = cli.parse({"times": {"type": "int", "short": "n", "default": 1}}, {}); print("${o.times + 1}\n")' > a.dksh
 $ dksh a.dksh
 2
 $ dksh a.dksh -n 4
@@ -133,8 +141,12 @@ script that refuses its options prints nothing on standard output.
 argument even if it starts with a dash. Use it for a word like `-u` that you want to
 treat as plain text:
 
+```text
+cat > a.dksh <<< 'var o = cli.parse({"upper": {"type": "bool", "short": "u"}}, {})
+print("${o.args}\n")'
+```
+
 ```console
-$ echo 'var o = cli.parse({"upper": {"type": "bool", "short": "u"}}, {}); print("${o.args}\n")' > a.dksh
 $ dksh a.dksh -- -u
 ["-u"]
 ```

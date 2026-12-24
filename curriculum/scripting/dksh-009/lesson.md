@@ -54,16 +54,22 @@ Look at the module, then write one test file with a single test:
 ```console
 $ cat stats.dksh
 pub fn average(nums) {
-	if (len(nums) == 0) { return 0 }
+	if (len(nums) == 0) {
+		return 0
+	}
 	var total = 0
-	for (n in nums) { total += n }
+	for (n in nums) {
+		total += n
+	}
 	return total / len(nums)
 }
 
 pub fn biggest(nums) {
 	var best = nums[0]
 	for (n in nums) {
-		if (n > best) { best = n }
+		if (n > best) {
+			best = n
+		}
 	}
 	return best
 }

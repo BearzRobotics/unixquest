@@ -46,8 +46,15 @@ choose it. Both stop when `grep -c` finds no match, because `grep -c` exits 1 fo
 **Step 1.** `words.txt` has three lines with `apple` and none with `kiwi`. Without `set -e`
 the failure is ignored:
 
+```text
+cat > a.sh <<'DONE'
+echo start
+grep -c kiwi words.txt
+echo end
+DONE
+```
+
 ```console
-$ echo 'echo start; grep -c kiwi words.txt; echo end' > a.sh
 $ bash a.sh
 start
 0
@@ -57,8 +64,16 @@ end
 **Step 2.** Add `set -e` and the script stops at the `grep`. (`|| echo "status $?"` shows the
 status without ending your own shell.)
 
+```text
+cat > b.sh <<'DONE'
+set -e
+echo start
+grep -c kiwi words.txt
+echo end
+DONE
+```
+
 ```console
-$ echo 'set -e; echo start; grep -c kiwi words.txt; echo end' > b.sh
 $ bash b.sh || echo "status $?"
 start
 0
@@ -70,8 +85,16 @@ status 1
 **Step 3.** `|| true` marks a failure as fine. Use it when you want the output and do not
 care about the status:
 
+```text
+cat > c.sh <<'DONE'
+set -e
+n=$(grep -c kiwi words.txt || true)
+echo "n=$n"
+echo end
+DONE
+```
+
 ```console
-$ echo 'set -e; n=$(grep -c kiwi words.txt || true); echo "n=$n"; echo end' > c.sh
 $ bash c.sh
 n=0
 end
@@ -80,8 +103,16 @@ end
 **Step 4.** When you must tell "no match" (1) from "could not read" (2), keep the status:
 `|| rc=$?` runs only on failure and stores the status, so the script goes on:
 
+```text
+cat > d.sh <<'DONE'
+set -e
+rc=0
+n=$(grep -c kiwi missing.txt 2>/dev/null) || rc=$?
+echo "rc=$rc"
+DONE
+```
+
 ```console
-$ echo 'set -e; rc=0; n=$(grep -c kiwi missing.txt 2>/dev/null) || rc=$?; echo "rc=$rc"' > d.sh
 $ bash d.sh
 rc=2
 ```
@@ -91,21 +122,45 @@ Set `rc=0` first so it is defined when nothing fails. With a zero count the same
 
 **Step 5.** `set -u` makes a typo in a variable name an error instead of an empty string:
 
+```text
+cat > h.sh <<'DONE'
+set -eu
+echo "$undefined_name"
+echo end
+DONE
+```
+
 ```console
-$ echo 'set -eu; echo "$undefined_name"; echo end' > h.sh
 $ bash h.sh
-h.sh: line 1: undefined_name: unbound variable
+h.sh: line 2: undefined_name: unbound variable
 ```
 
 **Step 6.** A pipeline normally takes the status of its **last** command, so `set -e` misses
 a failure earlier in it. `set -o pipefail` fixes that:
 
+```text
+cat > e.sh <<'DONE'
+set -e
+cat missing.txt 2>/dev/null | wc -l
+echo end
+DONE
+```
+
 ```console
-$ echo 'set -e; cat missing.txt 2>/dev/null | wc -l; echo end' > e.sh
 $ bash e.sh
 0
 end
-$ echo 'set -eo pipefail; cat missing.txt 2>/dev/null | wc -l; echo end' > f.sh
+```
+
+```text
+cat > f.sh <<'DONE'
+set -eo pipefail
+cat missing.txt 2>/dev/null | wc -l
+echo end
+DONE
+```
+
+```console
 $ bash f.sh || echo "status $?"
 0
 status 1

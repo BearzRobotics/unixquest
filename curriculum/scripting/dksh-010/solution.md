@@ -21,9 +21,13 @@ lines at the top do not matter):
 ```text
 var n = int(args[0])
 var total = 0
-for (i in 1..n + 1) { total += i }
+for (i in 1..n + 1) {
+  total += i
+}
 var squares = []
-for (i in 1..n + 1) { list.push(squares, i * i) }
+for (i in 1..n + 1) {
+  list.push(squares, i * i)
+}
 print("sum: ${total}\n")
 print("squares: ${text.join(squares, " ")}\n")
 ```

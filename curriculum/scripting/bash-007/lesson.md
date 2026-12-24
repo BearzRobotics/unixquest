@@ -52,7 +52,9 @@ from trimming; `-r` stops it from treating backslashes specially. The `< scores.
 the end feeds the whole loop:
 
 ```console
-$ while IFS= read -r line; do echo "[$line]"; done < scores.csv
+$ while IFS= read -r line; do
+>   echo "[$line]"
+> done < scores.csv
 [# class scores]
 [mia,88]
 [noah,92]
@@ -62,7 +64,9 @@ $ while IFS= read -r line; do echo "[$line]"; done < scores.csv
 **Step 2.** The same loop reads from a pipe:
 
 ```console
-$ printf 'one\ntwo\n' | while IFS= read -r line; do echo "[$line]"; done
+$ printf 'one\ntwo\n' | while IFS= read -r line; do
+>   echo "[$line]"
+> done
 [one]
 [two]
 ```
@@ -72,9 +76,13 @@ $ printf 'one\ntwo\n' | while IFS= read -r line; do echo "[$line]"; done
 with `|| [ -n "$line" ]`:
 
 ```console
-$ printf 'a\nb' | while IFS= read -r line; do echo "[$line]"; done
+$ printf 'a\nb' | while IFS= read -r line; do
+>   echo "[$line]"
+> done
 [a]
-$ printf 'a\nb' | while IFS= read -r line || [ -n "$line" ]; do echo "[$line]"; done
+$ printf 'a\nb' | while IFS= read -r line || [ -n "$line" ]; do
+>   echo "[$line]"
+> done
 [a]
 [b]
 ```
@@ -83,7 +91,9 @@ $ printf 'a\nb' | while IFS= read -r line || [ -n "$line" ]; do echo "[$line]"; 
 given one variable:
 
 ```console
-$ line='   padded text  '; read -r row <<< "$line"; echo "[$row]"
+$ line='   padded text  '
+$ read -r row <<< "$line"
+$ echo "[$row]"
 [padded text]
 ```
 
@@ -91,7 +101,8 @@ $ line='   padded text  '; read -r row <<< "$line"; echo "[$row]"
 gets whatever is left:
 
 ```console
-$ IFS=, read -r name score <<< "mia,88"; echo "$name is $score"
+$ IFS=, read -r name score <<< "mia,88"
+$ echo "$name is $score"
 mia is 88
 ```
 
@@ -99,7 +110,13 @@ mia is 88
 with a `#`" (the backslash stops `#` from starting a comment):
 
 ```console
-$ while IFS= read -r line; do read -r row <<< "$line"; if [ -z "$row" ] || [[ $row == \#* ]]; then continue; fi; echo "data: $row"; done < scores.csv
+$ while IFS= read -r line; do
+>   read -r row <<< "$line"
+>   if [ -z "$row" ] || [[ $row == \#* ]]; then
+>     continue
+>   fi
+>   echo "data: $row"
+> done < scores.csv
 data: mia,88
 data: noah,92
 data: zoe,92
@@ -108,7 +125,9 @@ data: zoe,92
 **Step 7.** Write to a file: `>` replaces it, `>>` adds to the end:
 
 ```console
-$ echo one > out.txt; echo two >> out.txt; cat out.txt
+$ echo one > out.txt
+$ echo two >> out.txt
+$ cat out.txt
 one
 two
 ```
@@ -120,7 +139,10 @@ input, so the same loop can read from either:
 source=/dev/stdin
 if [ "$#" -eq 1 ]; then
   source=$1
-  [ -f "$source" ] || { echo "$source: not a file"; exit 1; }
+  [ -f "$source" ] || {
+    echo "$source: not a file"
+    exit 1
+  }
 fi
 while IFS= read -r line || [ -n "$line" ]; do ... done < "$source"
 ```

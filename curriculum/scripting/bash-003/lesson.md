@@ -63,9 +63,11 @@ The lab contains `notes.txt`, a file of four lines. Use `cat notes.txt` to see i
 **Step 1.** `$?` holds the status of the last command. Print it with `echo`:
 
 ```console
-$ grep -q apple notes.txt; echo $?
+$ grep -q apple notes.txt
+$ echo $?
 0
-$ grep -q kiwi notes.txt; echo $?
+$ grep -q kiwi notes.txt
+$ echo $?
 1
 ```
 
@@ -73,7 +75,8 @@ $ grep -q kiwi notes.txt; echo $?
 different number for it:
 
 ```console
-$ grep -q apple missing.txt 2> /dev/null; echo $?
+$ grep -q apple missing.txt 2> /dev/null
+$ echo $?
 2
 ```
 
@@ -82,21 +85,36 @@ $ grep -q apple missing.txt 2> /dev/null; echo $?
 **Step 3.** A script sets its own status with `exit N`. This one prints a line and ends
 with status 4:
 
+```text
+cat > four.sh <<'DONE'
+echo working
+exit 4
+DONE
+```
+
 ```console
-$ printf 'echo working\nexit 4\n' > four.sh
-$ bash four.sh; echo $?
+$ bash four.sh
 working
+$ echo $?
 4
 ```
 
 **Step 4.** A script that does not call `exit` ends with the status of its *last*
 command. Bash does **not** stop at a failing command by default:
 
+```text
+cat > go.sh <<'DONE'
+echo before
+grep -q kiwi notes.txt
+echo after
+DONE
+```
+
 ```console
-$ printf 'echo before\ngrep -q kiwi notes.txt\necho after\n' > go.sh
-$ bash go.sh; echo $?
+$ bash go.sh
 before
 after
+$ echo $?
 0
 ```
 
@@ -104,10 +122,19 @@ Both lines printed, and the status is 0 because the last command, `echo after`, 
 The failure in the middle was ignored. `set -e` at the top of a script changes that:
 the script stops at the first command that fails, with that command's status:
 
+```text
+cat > stop.sh <<'DONE'
+set -e
+echo before
+grep -q kiwi notes.txt
+echo after
+DONE
+```
+
 ```console
-$ printf 'set -e\necho before\ngrep -q kiwi notes.txt\necho after\n' > stop.sh
-$ bash stop.sh; echo $?
+$ bash stop.sh
 before
+$ echo $?
 1
 ```
 
@@ -117,7 +144,11 @@ before
 **Step 5.** Branch on a command. `if` takes the command itself:
 
 ```console
-$ if grep -q apple notes.txt; then echo "has apple"; else echo "no apple"; fi
+$ if grep -q apple notes.txt; then
+>   echo "has apple"
+> else
+>   echo "no apple"
+> fi
 has apple
 ```
 
@@ -135,8 +166,11 @@ found apple
 twice:
 
 ```console
-$ grep -q kiwi notes.txt; st=$?; echo "saved $st"; echo "now $?"
+$ grep -q kiwi notes.txt
+$ st=$?
+$ echo "saved $st"
 saved 1
+$ echo "now $?"
 now 0
 ```
 
@@ -145,7 +179,9 @@ now 0
 The last line of `notes.txt` is `-v is a flag`:
 
 ```console
-$ word=-v; grep -q -F -- "$word" notes.txt; echo $?
+$ word=-v
+$ grep -q -F -- "$word" notes.txt
+$ echo $?
 0
 ```
 

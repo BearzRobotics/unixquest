@@ -3,7 +3,7 @@
 In the disposable lab only:
 
 ```text
-$ cat > describe.dksh <<< 'if (len(args) != 1) {
+cat > describe.dksh <<< 'if (len(args) != 1) {
   printErr("usage: describe PATH\n")
   exit(2)
 }
@@ -33,10 +33,7 @@ if (kind == "dir") {
 }'
 ```
 
-Try it (a one-line version of the same script, so that this block can be tested):
-
 ```console
-$ echo 'if (len(args) != 1) { printErr("usage: describe PATH\n"); exit(2) }; var p = args[0]; var kind = path.type(p); if (kind == null) { print("${p}: missing\n"); exit(1) }; if (kind == "dir") { var n = len(file.list(p)); if (n == 0) { print("${p}: empty folder\n") } else { print("${p}: folder, ${n} items\n") } } else { var size = path.stat(p).size; var hidden = text.startsWith(path.base(p), "."); if (size == 0) { print("${p}: empty file\n") } else if (hidden) { print("${p}: hidden file, ${size} bytes\n") } else { print("${p}: file, ${size} bytes\n") } }' > describe.dksh
 $ dksh describe.dksh notes.txt
 notes.txt: file, 12 bytes
 $ dksh describe.dksh docs

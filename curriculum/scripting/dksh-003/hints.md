@@ -1,6 +1,12 @@
 # Hints
 
-1. Start with the argument count: `if (len(args) != 2) { ... }`. Print the message
+1. Start with the argument count:
+   ```dksh
+   if (len(args) != 2) {
+     ...
+   }
+   ```
+   Print the message
    with `printErr("usage: hasword WORD FILE\n")`, then `exit(2)`.
 2. Give the arguments names so the rest reads clearly: `var word = args[0]` and
    `var target = args[1]`.

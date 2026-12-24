@@ -61,17 +61,36 @@ clearly what to do when a check fails:
 **Step 1.** `set -e` stops a script at the first failing command, with that command's
 status:
 
+```text
+cat > e.sh <<'DONE'
+set -e
+echo a
+false
+echo b
+DONE
+```
+
 ```console
-$ printf 'set -e\necho a\nfalse\necho b\n' > e.sh
-$ bash e.sh; echo "status $?"
+$ bash e.sh
 a
+$ echo "status $?"
 status 1
 ```
 
 **Step 2.** A *checked* failure does not stop it. After `||` you decide what happens next:
 
+```text
+cat > h.sh <<'DONE'
+set -e
+false || echo handled
+echo continues
+if ! false; then
+  echo "not false"
+fi
+DONE
+```
+
 ```console
-$ printf 'set -e\nfalse || echo handled\necho continues\nif ! false; then echo "not false"; fi\n' > h.sh
 $ bash h.sh
 handled
 continues
@@ -81,10 +100,19 @@ not false
 **Step 3.** `set -u` turns reading a variable that was never set into an error and ends the
 script with status 1:
 
+```text
+cat > u.sh <<'DONE'
+set -u
+echo "before"
+echo "$nothing"
+echo "after"
+DONE
+```
+
 ```console
-$ printf 'set -u\necho "before"\necho "$nothing"\necho "after"\n' > u.sh
-$ bash u.sh 2> /dev/null; echo "status $?"
+$ bash u.sh 2> /dev/null
 before
+$ echo "status $?"
 status 1
 ```
 
@@ -100,11 +128,19 @@ $ bash -c 'set -o pipefail; false | cat; echo $?'
 
 **Step 5.** `trap 'COMMANDS' EXIT` runs when the script ends for any reason, even `exit`:
 
+```text
+cat > t.sh <<'DONE'
+trap "echo cleanup" EXIT
+echo work
+exit 3
+DONE
+```
+
 ```console
-$ printf 'trap "echo cleanup" EXIT\necho work\nexit 3\n' > t.sh
-$ bash t.sh; echo "status $?"
+$ bash t.sh
 work
 cleanup
+$ echo "status $?"
 status 3
 ```
 
@@ -114,9 +150,15 @@ The status of the script is still the one chosen by `exit`.
 it is a regular file:
 
 ```console
-$ if [ -f clean.txt ] && [ -r clean.txt ]; then echo readable; fi
+$ if [ -f clean.txt ] && [ -r clean.txt ]; then
+>   echo readable
+> fi
 readable
-$ if [ -f . ] && [ -r . ]; then echo readable; else echo "not a readable file"; fi
+$ if [ -f . ] && [ -r . ]; then
+>   echo readable
+> else
+>   echo "not a readable file"
+> fi
 not a readable file
 ```
 
@@ -125,7 +167,13 @@ regular expression: `^` start, `-?` an optional minus, `[0-9]+` one or more digi
 the end:
 
 ```console
-$ for x in 12 -5 abc 3x 1.5; do if [[ $x =~ ^-?[0-9]+$ ]]; then echo "$x is a number"; else echo "$x is not"; fi; done
+$ for x in 12 -5 abc 3x 1.5; do
+>   if [[ $x =~ ^-?[0-9]+$ ]]; then
+>     echo "$x is a number"
+>   else
+>     echo "$x is not"
+>   fi
+> done
 12 is a number
 -5 is a number
 abc is not

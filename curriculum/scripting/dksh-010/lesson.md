@@ -31,7 +31,8 @@ file with `nano` (save with Ctrl-O, leave with Ctrl-X) or with `sed`.
 ```text
 syntax error ---> dksh -n shows it, without running anything
 name error   ---> dksh -n shows it too, and so does running the script
-logic error  ---> only the output tells you; look inside with printErr or a trace
+logic error  ---> only the output tells you
+look inside with printErr or a trace
 ```
 
 Screen-reader description: syntax and name errors are found by `dksh -n` before the
@@ -69,8 +70,12 @@ only noticed when it reached something that did not fit. Look at the line above 
 **Step 2.** A name error. `dksh -n` finds this one without running anything, and prints
 a code:
 
+```text
+cat > typo.dksh <<< 'var count = 1
+print("${cont}\n")'
+```
+
 ```console
-$ echo 'var count = 1; print("${cont}\n")' > typo.dksh
 $ print("${status(dksh -n typo.dksh 2> /dev/null)}\n")
 2
 ```
@@ -91,8 +96,13 @@ E0001: A name that was never declared
 **Step 4.** A logic error runs happily. This script should list 1 2 3, but a range does not
 include its end:
 
+```text
+cat > range.dksh <<< 'for (i in 1..3) {
+  print("${i}\n")
+}'
+```
+
 ```console
-$ echo 'for (i in 1..3) { print("${i}\n") }' > range.dksh
 $ dksh range.dksh
 1
 2
@@ -101,8 +111,16 @@ $ dksh range.dksh
 To see inside, print to *standard error* with `printErr`, so your debugging lines do
 not mix with real output and can be removed later:
 
+```text
+cat > range.dksh <<< 'var total = 0
+for (i in 1..3) {
+  printErr("i=${i} total=${total}\n")
+  total += i
+}
+print("${total}\n")'
+```
+
 ```console
-$ echo 'var total = 0; for (i in 1..3) { printErr("i=${i} total=${total}\n"); total += i }; print("${total}\n")' > range.dksh
 $ dksh range.dksh 2> /dev/null
 3
 ```
@@ -114,10 +132,14 @@ never reaches 3 points at the range. The fix is `1..4` or `1..n + 1`.
 number, to standard error before running it. It shows the real arguments after DKSH has filled in
 variables. It does not trace `print` or arithmetic; use `printErr` for those:
 
+```text
+cat > trace.dksh <<< 'var name = "a b"
+echo hello $name'
+```
+
 ```console
-$ echo 'var name = "a b"; echo hello $name' > trace.dksh
 $ dksh -x trace.dksh 2>&1
-+ trace.dksh:1: echo hello 'a b'
++ trace.dksh:2: echo hello 'a b'
 hello a b
 ```
 

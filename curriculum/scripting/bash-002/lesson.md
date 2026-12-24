@@ -57,8 +57,16 @@ The pieces you use:
 **Step 1.** The whole list. `"$@"` keeps each word; a loop over it is the safe way to visit
 them:
 
+```text
+cat > t.sh <<'DONE'
+#!/usr/bin/env bash
+for w in "$@"; do
+  echo "[$w]"
+done
+DONE
+```
+
 ```console
-$ printf '#!/usr/bin/env bash\nfor w in "$@"; do echo "[$w]"; done\n' > t.sh
 $ bash t.sh red 'green apple'
 [red]
 [green apple]
@@ -66,8 +74,15 @@ $ bash t.sh red 'green apple'
 
 **Step 2.** `"$*"` joins everything into one string:
 
+```text
+cat > t.sh <<'DONE'
+#!/usr/bin/env bash
+line="$*"
+echo "$line"
+DONE
+```
+
 ```console
-$ printf '#!/usr/bin/env bash\nline="$*"\necho "$line"\n' > t.sh
 $ bash t.sh red green blue
 red green blue
 ```
@@ -75,8 +90,20 @@ red green blue
 **Step 3.** Read one on/off option with `getopts`. A `while` loop calls it until it runs
 out of options, and `case` picks what to do for each letter:
 
+```text
+cat > t.sh <<'DONE'
+#!/usr/bin/env bash
+loud=no
+while getopts ":l" opt; do
+  case "$opt" in
+    l) loud=yes ;;
+  esac
+done
+echo "loud=$loud"
+DONE
+```
+
 ```console
-$ printf '#!/usr/bin/env bash\nloud=no\nwhile getopts ":l" opt; do\n  case "$opt" in\n    l) loud=yes ;;\n  esac\ndone\necho "loud=$loud"\n' > t.sh
 $ bash t.sh
 loud=no
 $ bash t.sh -l
@@ -86,8 +113,18 @@ loud=yes
 **Step 4.** After the loop, `shift` drops the options, so the words are `$1`, `$2`, and `"$@"`
 again. `$OPTIND` is how many arguments were used up, plus one:
 
+```text
+cat > t.sh <<'DONE'
+#!/usr/bin/env bash
+while getopts ":l" opt; do
+  :
+done
+shift $((OPTIND - 1))
+echo "words: $*"
+DONE
+```
+
 ```console
-$ printf '#!/usr/bin/env bash\nwhile getopts ":l" opt; do :; done\nshift $((OPTIND - 1))\necho "words: $*"\n' > t.sh
 $ bash t.sh -l hello there
 words: hello there
 ```
@@ -95,8 +132,18 @@ words: hello there
 **Step 5.** An option with a value is a letter followed by a colon. The value arrives in
 `$OPTARG`:
 
+```text
+cat > t.sh <<'DONE'
+#!/usr/bin/env bash
+while getopts ":n:" opt; do
+  case "$opt" in
+    n) echo "n is $OPTARG" ;;
+  esac
+done
+DONE
+```
+
 ```console
-$ printf '#!/usr/bin/env bash\nwhile getopts ":n:" opt; do\n  case "$opt" in\n    n) echo "n is $OPTARG" ;;\n  esac\ndone\n' > t.sh
 $ bash t.sh -n 4
 n is 4
 $ bash t.sh -n4
@@ -107,8 +154,22 @@ n is 4
 `?`, and a missing value sets it to `:`. Print the usage to standard error with `>&2`,
 and exit with status 2:
 
+```text
+cat > t.sh <<'DONE'
+#!/usr/bin/env bash
+while getopts ":n:" opt; do
+  case "$opt" in
+    n) ;;
+    *)
+    echo "usage: t [-n N]" >&2
+    exit 2
+    ;;
+  esac
+done
+DONE
+```
+
 ```console
-$ printf '#!/usr/bin/env bash\nwhile getopts ":n:" opt; do\n  case "$opt" in\n    n) ;;\n    *) echo "usage: t [-n N]" >&2; exit 2 ;;\n  esac\ndone\n' > t.sh
 $ echo "$(bash t.sh -x 2>&1; echo "status $?")"
 usage: t [-n N]
 status 2
@@ -116,8 +177,18 @@ status 2
 
 **Step 7.** A lone `--` means "no more options". `getopts` stops there, and what follows stays:
 
+```text
+cat > t.sh <<'DONE'
+#!/usr/bin/env bash
+while getopts ":u" opt; do
+  :
+done
+shift $((OPTIND - 1))
+echo "$*"
+DONE
+```
+
 ```console
-$ printf '#!/usr/bin/env bash\nwhile getopts ":u" opt; do :; done\nshift $((OPTIND - 1))\necho "$*"\n' > t.sh
 $ bash t.sh -- -u
 -u
 ```

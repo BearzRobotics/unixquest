@@ -4,7 +4,13 @@
    last lesson. Then `var p = args[0]`.
 2. `var kind = path.type(p)`. If it is `null`, print `"${p}: missing\n"` and
    `exit(1)`.
-3. `if (kind == "dir") { ... }` handles folders. `len(file.list(p))` is how many
+3. Use this:
+   ```dksh
+   if (kind == "dir") {
+     ...
+   }
+   ```
+   Handles folders. `len(file.list(p))` is how many
    items are inside. Zero items is the "empty folder" line.
 4. Everything else is a file. Get its size with `path.stat(p).size`.
 5. The order matters: an empty file is "empty file" even if its name starts with a

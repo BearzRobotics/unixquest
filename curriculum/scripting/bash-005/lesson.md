@@ -30,7 +30,8 @@ Computers are good at doing the same thing a thousand times without getting bore
 loop tells a script to do that. Two kinds:
 
 ```text
-for x in LIST; do          while TEST; do
+for x in LIST; do
+  while TEST; do
   use $x                     do something, then test again
 done                       done
 ```
@@ -52,7 +53,9 @@ The lab has a folder `data` with a few files, a subfolder, and a hidden file.
 **Step 1.** A `for` loop over words. Write the loop body between `do` and `done`:
 
 ```console
-$ for colour in red green blue; do echo "I like $colour"; done
+$ for colour in red green blue; do
+>   echo "I like $colour"
+> done
 I like red
 I like green
 I like blue
@@ -62,9 +65,12 @@ I like blue
 `"${#arr[@]}"` is how many there are, `"${arr[@]}"` is all of them:
 
 ```console
-$ colours=(red green blue); echo "${colours[1]} ${#colours[@]}"
+$ colours=(red green blue)
+$ echo "${colours[1]} ${#colours[@]}"
 green 3
-$ for c in "${colours[@]}"; do echo "- $c"; done
+$ for c in "${colours[@]}"; do
+>   echo "- $c"
+> done
 - red
 - green
 - blue
@@ -74,7 +80,9 @@ $ for c in "${colours[@]}"; do echo "- $c"; done
 included, when the ends are typed in. (`seq A B` does the same when they are variables.)
 
 ```console
-$ for i in {1..3}; do echo $i; done
+$ for i in {1..3}; do
+>   echo $i
+> done
 1
 2
 3
@@ -92,21 +100,34 @@ data/a.txt data/b.log data/c.empty data/sub
 matches nothing expand to nothing, instead of staying as the text `*`:
 
 ```console
-$ shopt -s dotglob nullglob; echo data/*
+$ shopt -s dotglob nullglob
+$ echo data/*
 data/.hidden data/a.txt data/b.log data/c.empty data/sub
 ```
 
 **Step 6.** Add things up. Start the total at 0 before the loop:
 
 ```console
-$ total=0; for n in 4 5 6; do total=$((total + n)); done; echo $total
+$ total=0
+$ for n in 4 5 6; do
+>   total=$((total + n))
+> done
+$ echo $total
 15
 ```
 
 **Step 7.** `continue` jumps to the next item, `break` leaves the loop:
 
 ```console
-$ for n in 1 2 3 4 5 6; do if [ $n -eq 2 ]; then continue; fi; if [ $n -eq 5 ]; then break; fi; echo $n; done
+$ for n in 1 2 3 4 5 6; do
+>   if [ $n -eq 2 ]; then
+>     continue
+>   fi
+>   if [ $n -eq 5 ]; then
+>     break
+>   fi
+>   echo $n
+> done
 1
 3
 4
@@ -115,7 +136,11 @@ $ for n in 1 2 3 4 5 6; do if [ $n -eq 2 ]; then continue; fi; if [ $n -eq 5 ]; 
 **Step 8.** `while` repeats while its test passes. Change something inside, or it never ends:
 
 ```console
-$ n=3; while [ "$n" -gt 0 ]; do echo $n; n=$((n - 1)); done
+$ n=3
+$ while [ "$n" -gt 0 ]; do
+>   echo $n
+>   n=$((n - 1))
+> done
 3
 2
 1

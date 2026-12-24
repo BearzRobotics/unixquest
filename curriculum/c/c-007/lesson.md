@@ -63,8 +63,19 @@ element 0:
 C functions get **copies** of their arguments. That is why this does not work:
 
 ```text
- void bad_swap(int a, int b)  { int t = a; a = b; b = t; }   /* swaps the copies only */
- void swap(int *a, int *b)    { int t = *a; *a = *b; *b = t; } /* swaps the originals */
+/* swaps the copies only */
+void bad_swap(int a, int b) {
+    int t = a;
+    a = b;
+    b = t;
+}
+
+/* swaps the originals */
+void swap(int *a, int *b) {
+    int t = *a;
+    *a = *b;
+    *b = t;
+}
 ```
 
 Writing through a pointer that points nowhere valid (`NULL`, or past the end of an array) is

@@ -29,8 +29,10 @@ with `nano` (save with Ctrl-O, leave with Ctrl-X) or with `sed`.
 
 ```text
 syntax error ---> bash -n shows it, without running anything
-name error   ---> bash -u (or set -u) turns it into an error; bash -x shows an empty value
-logic error  ---> only the output tells you; look inside with a trace or echo >&2
+name error   ---> bash -u (or set -u) turns it into an error
+bash -x shows an empty value
+logic error  ---> only the output tells you
+look inside with a trace or echo >&2
 ```
 
 Screen-reader description: syntax errors are found by `bash -n` before the script runs.
@@ -48,9 +50,17 @@ find.
 Bash reads to the end of the file looking for it. `bash -n` checks and does not run; its
 status is 2 for an error, and it prints nothing when the script is fine:
 
+```text
+cat > broken.sh <<'DONE'
+for i in 1 2 3; do
+  echo $i
+echo end
+DONE
+```
+
 ```console
-$ printf 'for i in 1 2 3; do echo $i\necho end\n' > broken.sh
-$ bash -n broken.sh 2> /dev/null; echo $?
+$ bash -n broken.sh 2> /dev/null
+$ echo $?
 2
 ```
 
@@ -67,8 +77,14 @@ where the mistake is. Look at the line it names for the `for` or `if` that was l
 
 **Step 2.** A name error is silent. A typo gives an empty value:
 
+```text
+cat > typo.sh <<'DONE'
+count=5
+echo "count is $cont"
+DONE
+```
+
 ```console
-$ printf 'count=5\necho "count is $cont"\n' > typo.sh
 $ bash typo.sh
 count is 
 ```
@@ -76,7 +92,8 @@ count is
 With `-u` the same script fails and says which name:
 
 ```console
-$ bash -u typo.sh 2> /dev/null; echo "status $?"
+$ bash -u typo.sh 2> /dev/null
+$ echo "status $?"
 status 1
 ```
 
@@ -88,7 +105,10 @@ typo.sh: line 2: cont: unbound variable
 **Step 3.** A logic error runs happily. `{1..3}` is fine, but `seq 1 $((n - 1))` stops short:
 
 ```console
-$ n=3; for i in $(seq 1 $((n - 1))); do echo $i; done
+$ n=3
+$ for i in $(seq 1 $((n - 1))); do
+>   echo $i
+> done
 1
 2
 ```
@@ -97,7 +117,12 @@ To look inside, print to *standard error* with `>&2`, so your debugging lines do
 mix with the real output and can be removed later:
 
 ```console
-$ total=0; for i in 1 2; do echo "i=$i total=$total" >&2; total=$((total + i)); done 2> /dev/null; echo $total
+$ total=0
+$ for i in 1 2; do
+>   echo "i=$i total=$total" >&2
+>   total=$((total + i))
+> done 2> /dev/null
+$ echo $total
 3
 ```
 
@@ -106,8 +131,14 @@ Run it without `2> /dev/null` and you would see two `i=... total=...` lines.
 **Step 4.** `bash -x` prints each command, with the variables filled in, before it runs it.
 Lines start with `+`. It goes to standard error:
 
+```text
+cat > trace.sh <<'DONE'
+name="a b"
+echo hello $name
+DONE
+```
+
 ```console
-$ printf 'name="a b"\necho hello $name\n' > trace.sh
 $ bash -x trace.sh 2>&1
 + name='a b'
 + echo hello a b
