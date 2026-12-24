@@ -1,4 +1,4 @@
-# Columns: cut, tr and sorting by a field
+# cut, tr and sort
 
 ## What you will learn
 

@@ -2,7 +2,7 @@ schema_version = 1
 
 [lesson]
 id = "c-005"
-title = "Map files: what the linker did"
+title = "Map files"
 category = "c"
 revision = 1
 difficulty = 3

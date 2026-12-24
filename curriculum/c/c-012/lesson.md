@@ -1,4 +1,4 @@
-# Reading and writing files with stdio
+# Files with stdio
 
 ## What you will learn
 
@@ -10,7 +10,7 @@
 
 ## Before you start
 
-Finish "Strings: arrays of characters" and "System calls: talking to the kernel".
+Finish "Strings" and "System calls".
 
 ## Words you will meet
 

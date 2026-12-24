@@ -2,7 +2,7 @@ schema_version = 1
 
 [lesson]
 id = "regex-001"
-title = "Regular expressions: the basic kind"
+title = "Basic regex"
 category = "text"
 revision = 1
 difficulty = 3

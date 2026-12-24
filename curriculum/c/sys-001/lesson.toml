@@ -2,7 +2,7 @@ schema_version = 1
 
 [lesson]
 id = "sys-001"
-title = "System calls: talking to the kernel"
+title = "System calls"
 category = "c"
 revision = 1
 difficulty = 4

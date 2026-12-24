@@ -1,4 +1,4 @@
-# Editing text with the edit editor
+# The edit editor
 
 ## What you will learn
 

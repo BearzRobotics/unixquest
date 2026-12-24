@@ -1,4 +1,4 @@
-# Find by type, size and action
+# Find by type and size
 
 ## What you will learn
 

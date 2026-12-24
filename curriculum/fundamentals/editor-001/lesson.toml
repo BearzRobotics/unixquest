@@ -2,7 +2,7 @@ schema_version = 1
 
 [lesson]
 id = "editor-001"
-title = "Editing text with the edit editor"
+title = "The edit editor"
 category = "fundamentals"
 revision = 1
 difficulty = 2

@@ -1,4 +1,4 @@
-# Cross compiling: building for another CPU
+# Cross compiling
 
 ## What you will learn
 
@@ -10,7 +10,7 @@
 
 ## Before you start
 
-Finish "Static and dynamic linking". You know compiling and linking are separate steps, and
+Finish "Linking". You know compiling and linking are separate steps, and
 that `clang -c` stops after compiling.
 
 ## Words you will meet

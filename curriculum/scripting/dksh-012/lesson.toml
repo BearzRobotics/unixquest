@@ -2,7 +2,7 @@ schema_version = 3
 
 [lesson]
 id = "dksh-012"
-title = "When a command fails on purpose"
+title = "Expected failures"
 category = "scripting"
 revision = 1
 difficulty = 4

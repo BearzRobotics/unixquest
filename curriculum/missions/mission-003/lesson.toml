@@ -2,7 +2,7 @@ schema_version = 2
 
 [lesson]
 id = "mission-003"
-title = "Mission: tidy the downloads folder"
+title = "Mission: downloads"
 category = "missions"
 revision = 1
 difficulty = 3

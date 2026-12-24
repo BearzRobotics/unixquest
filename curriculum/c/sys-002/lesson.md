@@ -1,4 +1,4 @@
-# Raw system calls, with no C library
+# Raw system calls
 
 ## What you will learn
 
@@ -11,7 +11,7 @@
 
 ## Before you start
 
-Finish "System calls: talking to the kernel". Assembly is explained here from nothing; you
+Finish "System calls". Assembly is explained here from nothing; you
 only copy one short template.
 
 **This lesson is for x86-64 Linux only.** System call numbers and registers depend on the

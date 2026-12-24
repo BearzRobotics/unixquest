@@ -1,4 +1,4 @@
-# Shortcuts with symbolic links
+# Symbolic links
 
 ## What you will learn
 

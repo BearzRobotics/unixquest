@@ -1,4 +1,4 @@
-# Mission: tidy the downloads folder
+# Mission: downloads
 
 ## Your briefing
 

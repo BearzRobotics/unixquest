@@ -2,7 +2,7 @@ schema_version = 1
 
 [lesson]
 id = "c-006"
-title = "Debugging with gdb and lldb"
+title = "gdb and lldb"
 category = "c"
 revision = 1
 difficulty = 3

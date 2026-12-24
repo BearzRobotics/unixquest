@@ -1,4 +1,4 @@
-# Finding and fixing bugs
+# Debugging
 
 ## What you will learn
 

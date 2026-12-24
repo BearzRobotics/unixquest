@@ -1,4 +1,4 @@
-# Script arguments and options
+# Arguments and options
 
 ## What you will learn
 
@@ -9,7 +9,7 @@
 
 ## Before you start
 
-Finish "Your first DKSH script". You should be able to write a short script, run it
+Finish "First DKSH script". You should be able to write a short script, run it
 with `dksh`, and check it with `dksh -n`.
 
 ## Words you will meet

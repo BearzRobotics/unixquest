@@ -1,4 +1,4 @@
-# Mission: the misplaced log
+# Mission: misplaced log
 
 ## Your briefing
 

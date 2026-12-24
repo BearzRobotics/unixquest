@@ -2,7 +2,7 @@ schema_version = 3
 
 [lesson]
 id = "dksh-004"
-title = "Making decisions in a script"
+title = "Making decisions"
 category = "scripting"
 revision = 1
 difficulty = 3

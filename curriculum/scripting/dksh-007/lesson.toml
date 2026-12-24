@@ -2,7 +2,7 @@ schema_version = 3
 
 [lesson]
 id = "dksh-007"
-title = "Reading input and files"
+title = "Reading input"
 category = "scripting"
 revision = 1
 difficulty = 3

@@ -1,4 +1,4 @@
-# When a command fails on purpose
+# Expected failures
 
 ## What you will learn
 
@@ -9,7 +9,7 @@
 
 ## Before you start
 
-Finish "Exit status: telling the shell how it went" and "Columns with awk". You know that DKSH
+Finish "Exit status" and "Columns with awk". You know that DKSH
 stops a script at the first failing command and that `status()` reads a status.
 
 ## Words you will meet

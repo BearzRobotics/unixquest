@@ -2,7 +2,7 @@ schema_version = 1
 
 [lesson]
 id = "xc-001"
-title = "Cross compiling: building for another CPU"
+title = "Cross compiling"
 category = "c"
 revision = 1
 difficulty = 4

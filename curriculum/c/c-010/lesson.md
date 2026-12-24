@@ -1,4 +1,4 @@
-# Structs: your own data types
+# Structs
 
 ## What you will learn
 

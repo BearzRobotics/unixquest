@@ -1,4 +1,4 @@
-# Your first Bash script
+# First Bash script
 
 ## What you will learn
 

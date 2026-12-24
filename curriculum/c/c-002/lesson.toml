@@ -2,7 +2,7 @@ schema_version = 1
 
 [lesson]
 id = "c-002"
-title = "Values, types and loops"
+title = "Types and loops"
 category = "c"
 revision = 1
 difficulty = 2

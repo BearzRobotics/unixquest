@@ -1,4 +1,4 @@
-# System calls: talking to the kernel
+# System calls
 
 ## What you will learn
 
@@ -10,7 +10,7 @@
 
 ## Before you start
 
-Finish "Strings: arrays of characters". You use `clang` and read C code with pointers.
+Finish "Strings". You use `clang` and read C code with pointers.
 
 ## Words you will meet
 

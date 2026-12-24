@@ -2,7 +2,7 @@ schema_version = 1
 
 [lesson]
 id = "c-009"
-title = "extern, static and names between files"
+title = "extern and static"
 category = "c"
 revision = 1
 difficulty = 4

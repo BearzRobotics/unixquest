@@ -2,7 +2,7 @@ schema_version = 1
 
 [lesson]
 id = "pipelines-001"
-title = "Chaining tools: pipelines, tee and xargs"
+title = "Pipelines and xargs"
 category = "text"
 revision = 1
 difficulty = 3

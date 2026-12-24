@@ -1,4 +1,4 @@
-# Exit status: telling the shell how it went
+# Exit status
 
 ## What you will learn
 
@@ -12,7 +12,7 @@
 
 ## Before you start
 
-Finish "Script arguments and options". You need `$1`, `$#`, `if`, quoting and
+Finish "Arguments and options". You need `$1`, `$#`, `if`, quoting and
 `echo ... >&2`. A `grep` refresher helps: `grep -q WORD FILE` searches a file for a word
 and prints nothing (`-q` means quiet).
 

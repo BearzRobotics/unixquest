@@ -1,4 +1,4 @@
-# Debugging with gdb and lldb
+# gdb and lldb
 
 ## What you will learn
 

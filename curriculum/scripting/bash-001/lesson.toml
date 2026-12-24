@@ -2,7 +2,7 @@ schema_version = 3
 
 [lesson]
 id = "bash-001"
-title = "Your first Bash script"
+title = "First Bash script"
 category = "scripting"
 revision = 1
 difficulty = 2

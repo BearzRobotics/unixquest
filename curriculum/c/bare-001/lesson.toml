@@ -2,7 +2,7 @@ schema_version = 1
 
 [lesson]
 id = "bare-001"
-title = "Bare metal: C with no operating system"
+title = "Bare metal C"
 category = "c"
 revision = 1
 difficulty = 5

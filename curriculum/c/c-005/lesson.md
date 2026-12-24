@@ -1,4 +1,4 @@
-# Map files: what the linker did
+# Map files
 
 ## What you will learn
 
@@ -9,7 +9,7 @@
 
 ## Before you start
 
-Finish "Static and dynamic linking". You know the linker joins object files and libraries.
+Finish "Linking". You know the linker joins object files and libraries.
 
 ## Words you will meet
 

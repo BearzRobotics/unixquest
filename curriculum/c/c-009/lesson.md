@@ -1,4 +1,4 @@
-# extern, static and names between files
+# extern and static
 
 ## What you will learn
 
@@ -11,7 +11,7 @@
 
 ## Before you start
 
-Finish "Static and dynamic linking" and "Columns with awk". You know object files, `nm` and
+Finish "Linking" and "Columns with awk". You know object files, `nm` and
 `clang -c`.
 
 **The assembly file in this lesson is for x86-64.** (`uname -m` must say `x86_64`.)

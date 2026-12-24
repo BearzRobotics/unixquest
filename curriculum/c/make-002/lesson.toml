@@ -2,7 +2,7 @@ schema_version = 1
 
 [lesson]
 id = "make-002"
-title = "Make: variables, pattern rules and dependencies"
+title = "Make pattern rules"
 category = "c"
 revision = 1
 difficulty = 4

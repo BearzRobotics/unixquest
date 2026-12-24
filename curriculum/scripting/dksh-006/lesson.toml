@@ -2,7 +2,7 @@ schema_version = 3
 
 [lesson]
 id = "dksh-006"
-title = "Functions: naming a piece of work"
+title = "Functions"
 category = "scripting"
 revision = 1
 difficulty = 3

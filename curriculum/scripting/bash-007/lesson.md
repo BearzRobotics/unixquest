@@ -1,4 +1,4 @@
-# Reading input and files
+# Reading input
 
 ## What you will learn
 

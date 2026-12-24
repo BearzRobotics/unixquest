@@ -2,7 +2,7 @@ schema_version = 1
 
 [lesson]
 id = "c-012"
-title = "Reading and writing files with stdio"
+title = "Files with stdio"
 category = "c"
 revision = 1
 difficulty = 4

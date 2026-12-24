@@ -1,4 +1,4 @@
-# Strings: arrays of characters
+# Strings
 
 ## What you will learn
 

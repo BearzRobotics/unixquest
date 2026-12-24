@@ -1,4 +1,4 @@
-# Making decisions in a script
+# Making decisions
 
 ## What you will learn
 

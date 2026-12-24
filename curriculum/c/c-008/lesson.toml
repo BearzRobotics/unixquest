@@ -2,7 +2,7 @@ schema_version = 1
 
 [lesson]
 id = "c-008"
-title = "Strings: arrays of characters"
+title = "Strings"
 category = "c"
 revision = 1
 difficulty = 4

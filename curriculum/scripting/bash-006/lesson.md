@@ -1,4 +1,4 @@
-# Functions: naming a piece of work
+# Functions
 
 ## What you will learn
 

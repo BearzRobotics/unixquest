@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 0.4.0 - 2026-12-24
+
+- Path entries show progress as `(3/16)` so the names are not cut off.
+- Split view: a status box under the menu shows your rank, XP and awards, and what
+  completing the highlighted lesson or path would give. It needs a window of 15 rows or more.
+- Shorter lesson names (22 characters at most). In the split view the left panel lists
+  only the name, marked `[done]` or `[review]`; the page beside it has the id, XP and
+  prerequisites. Progress is kept: lesson ids and revisions are unchanged.
+
 ## 0.3.1 - 2026-12-24
 
 - Fixed: 18 lesson fixture files named `*.log` were ignored by git, so the 0.1.0 to 0.3.0

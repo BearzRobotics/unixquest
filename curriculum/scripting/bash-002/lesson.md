@@ -1,4 +1,4 @@
-# Script arguments and options
+# Arguments and options
 
 ## What you will learn
 
@@ -9,7 +9,7 @@
 
 ## Before you start
 
-Finish "Your first Bash script". You need `$1`, `"$@"`, quoting and `chmod`.
+Finish "First Bash script". You need `$1`, `"$@"`, quoting and `chmod`.
 
 ## Words you will meet
 

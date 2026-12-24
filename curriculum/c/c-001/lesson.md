@@ -1,4 +1,4 @@
-# Your first C program
+# First C program
 
 ## What you will learn
 

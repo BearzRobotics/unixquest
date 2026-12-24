@@ -1,4 +1,4 @@
-# Memory on the heap: malloc and free
+# Heap memory
 
 ## What you will learn
 

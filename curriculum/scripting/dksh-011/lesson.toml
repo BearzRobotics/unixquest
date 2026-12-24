@@ -2,7 +2,7 @@ schema_version = 3
 
 [lesson]
 id = "dksh-011"
-title = "A menu for your script: the ui library"
+title = "Script menus"
 category = "scripting"
 revision = 1
 difficulty = 4

@@ -1,4 +1,4 @@
-# Exit status: telling the shell how it went
+# Exit status
 
 ## What you will learn
 
@@ -11,7 +11,7 @@
 
 ## Before you start
 
-Finish "Script arguments and options". You need `if`, `args`, `print`, and a feel for
+Finish "Arguments and options". You need `if`, `args`, `print`, and a feel for
 `cli.parse` or at least `len(args)`. A `grep` refresher helps: `grep -q WORD FILE`
 searches a file for a word and prints nothing (`-q` means quiet).
 
@@ -157,7 +157,7 @@ $ print("${status(grep -q -F -- -v notes.txt)}\n")
 ```
 
 **Step 8.** One more thing for later: `grep -c` prints `0` and also exits 1 when nothing matches,
-which stops a DKSH script. The lesson "When a command fails on purpose" shows how to keep
+which stops a DKSH script. The lesson "Expected failures" shows how to keep
 going (`|| true`, `capture()` and `try`). Until then, `status()` is enough.
 
 ## Your task

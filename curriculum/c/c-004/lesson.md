@@ -1,4 +1,4 @@
-# Static and dynamic linking
+# Linking
 
 ## What you will learn
 
@@ -9,7 +9,7 @@
 
 ## Before you start
 
-Finish "Functions, headers and separate files". You know compiling and linking are two steps and
+Finish "Functions and headers". You know compiling and linking are two steps and
 that `printf` is not in your code; it is in the C library.
 
 ## Words you will meet

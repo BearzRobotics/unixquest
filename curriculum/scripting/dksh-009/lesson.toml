@@ -2,7 +2,7 @@ schema_version = 4
 
 [lesson]
 id = "dksh-009"
-title = "Testing your code with dksh --test"
+title = "Testing with dksh"
 category = "scripting"
 revision = 1
 difficulty = 3

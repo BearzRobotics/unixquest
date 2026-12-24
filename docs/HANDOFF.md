@@ -6,7 +6,7 @@ Written 2026-12-22 at commit `2ee0468` on `main`, for whoever picks the project 
 traps. Nothing here replaces those rules.
 
 Repository: https://github.com/BearzRobotics/unixquest (public, GPL-2.0-only).
-Release `v0.3.1` is tagged and published (2026-12-24). The 0.1.0 to 0.3.0 archives are missing
+Release `v0.4.0` is tagged and published (2026-12-24). The 0.1.0 to 0.3.0 archives are missing
 18 `*.log` fixture files; `tests/check-tracked.sh` guards against that. Test a release from
 its archive, not only from the working copy. Later changes go under "Unreleased" in
 `CHANGELOG.md`. Packaging and runtime dependencies are in `docs/PACKAGING.md`.
@@ -26,7 +26,7 @@ then saves progress and XP.
 | Lab backend | bubblewrap (`src/bwrap.dksh`). Refuses to launch if isolation is missing. Podman and QEMU are not started. |
 | Content | 73 lessons: fundamentals 16, text 10, scripting 22 (Bash 10, DKSH 12), missions 3, C and systems 22. Learning paths in `curriculum/paths.toml`. |
 | Schemas | Lesson schema v1 to v4 (see `docs/LESSON-FORMAT.md`). `environment.requires` (programs a lesson needs) is an additive field, not a version bump. |
-| UI | Two-pane screens (left menu, right Markdown page) for every menu. Rendered Markdown, syntax colour, 80-column pages (wider code blocks allowed). |
+| UI | Two-pane screens (left menu, right Markdown page) for every menu. Rendered Markdown, syntax colour, 80-column pages (wider code blocks allowed). A status box under the left menu (rank, XP, awards, what the item would add). |
 | Progress | Auto-saved after every lesson (atomic, locked JSON in the XDG data dir). Backups and restore in Settings. |
 | Settings | `settings.json` in the XDG config dir: default shell, panes, colour. |
 | Reference | Searchable term list built from each lesson's "Words you will meet". |

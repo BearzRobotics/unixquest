@@ -1,4 +1,4 @@
-# Mission: permission denied
+# Mission: access denied
 
 ## Your briefing
 

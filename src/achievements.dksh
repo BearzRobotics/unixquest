@@ -58,3 +58,15 @@ pub fn report(xp, paths, done) {
 	for (a in list_) { out = out + "  ${a.earned ? "[earned]" : "[locked]"} ${a.title}: ${a.how}\n" }
 	return out
 }
+
+# What completing lesson `id`, worth `worth` XP, would add: {xp, rank, awards}.
+# `rank` is the new rank's name, or null if it would not change. `awards` are the
+# titles of the achievements it would earn. `id` must not be in `done`.
+pub fn gain(xp, paths, done, id, worth) {
+	var before = []
+	for (a in all(paths, done)) { if (a.earned) { list.push(before, a.id) } }
+	var awards = []
+	for (a in all(paths, done + [id])) { if (a.earned && !list.contains(before, a.id)) { list.push(awards, a.title) } }
+	var after = rank(xp + worth).name
+	return {xp: worth, rank: after == rank(xp).name ? null : after, awards: awards}
+}

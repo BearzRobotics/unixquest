@@ -2,7 +2,7 @@ schema_version = 1
 
 [lesson]
 id = "c-011"
-title = "Memory on the heap: malloc and free"
+title = "Heap memory"
 category = "c"
 revision = 1
 difficulty = 5

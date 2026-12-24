@@ -2,7 +2,7 @@ schema_version = 1
 
 [lesson]
 id = "cdata-001"
-title = "A stack in an array"
+title = "Array stack"
 category = "c"
 revision = 1
 difficulty = 4

@@ -11,7 +11,7 @@
 
 ## Before you start
 
-Finish "Making decisions in a script". You need `if`, `else`, comparisons,
+Finish "Making decisions". You need `if`, `else`, comparisons,
 `path.type`, `path.stat` and `exit`.
 
 ## Words you will meet

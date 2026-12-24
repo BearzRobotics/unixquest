@@ -1,4 +1,4 @@
-# Your first DKSH script
+# First DKSH script
 
 ## What you will learn
 

@@ -2,7 +2,7 @@ schema_version = 3
 
 [lesson]
 id = "bash-008"
-title = "When things go wrong: set -e, traps and checks"
+title = "Errors and traps"
 category = "scripting"
 revision = 1
 difficulty = 4

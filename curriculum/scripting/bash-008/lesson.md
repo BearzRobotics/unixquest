@@ -1,4 +1,4 @@
-# When things go wrong: set -e, traps and checks
+# Errors and traps
 
 ## What you will learn
 
@@ -11,7 +11,7 @@
 
 ## Before you start
 
-Finish "Reading input and files". You need `while read`, `[ ]` and `[[ ]]` tests, `exit`
+Finish "Reading input". You need `while read`, `[ ]` and `[[ ]]` tests, `exit`
 and `$?`.
 
 ## Words you will meet

@@ -1,4 +1,4 @@
-# Make: build only what changed
+# Make basics
 
 ## What you will learn
 
@@ -9,7 +9,7 @@
 
 ## Before you start
 
-Finish "Functions, headers and separate files". You can compile files to `.o` and link them.
+Finish "Functions and headers". You can compile files to `.o` and link them.
 That is exactly what `make` automates.
 
 ## Words you will meet

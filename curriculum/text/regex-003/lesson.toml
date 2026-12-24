@@ -2,7 +2,7 @@ schema_version = 1
 
 [lesson]
 id = "regex-003"
-title = "Regular expressions: the Perl kind"
+title = "Perl regex"
 category = "text"
 revision = 1
 difficulty = 4

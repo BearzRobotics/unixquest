@@ -2,7 +2,7 @@ schema_version = 1
 
 [lesson]
 id = "c-003"
-title = "Functions, headers and separate files"
+title = "Functions and headers"
 category = "c"
 revision = 1
 difficulty = 3

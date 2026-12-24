@@ -1,4 +1,4 @@
-# Regular expressions: the basic kind
+# Basic regex
 
 ## What you will learn
 

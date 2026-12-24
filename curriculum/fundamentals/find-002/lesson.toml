@@ -2,7 +2,7 @@ schema_version = 2
 
 [lesson]
 id = "find-002"
-title = "Find by type, size and action"
+title = "Find by type and size"
 category = "fundamentals"
 revision = 1
 difficulty = 3

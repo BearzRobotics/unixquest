@@ -1,4 +1,4 @@
-# Find and replace with sed
+# Replace with sed
 
 ## What you will learn
 

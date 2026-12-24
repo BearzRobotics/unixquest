@@ -2,7 +2,7 @@ schema_version = 3
 
 [lesson]
 id = "dksh-008"
-title = "When things go wrong: try, catch, finally"
+title = "try, catch, finally"
 category = "scripting"
 revision = 1
 difficulty = 4

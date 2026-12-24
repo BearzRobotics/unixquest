@@ -48,10 +48,10 @@ pub class RealUi {
 	# the right. Where that cannot be drawn this is an ordinary menu and
 	# hasPane() is false, so the caller says things with say() instead.
 	fn hasPane() { return self.panes && splitview.available() }
-	fn split(items, title, body, start) {
+	fn split(items, title, body, start, info = null) {
 		self.flush(false)
 		if (!self.hasPane()) { return ui.menu(items, {title: title}) }
-		return splitview.run(items, title, body, start)
+		return splitview.run(items, title, body, start, info)
 	}
 	fn say(message) {
 		if (ui.caps().level == "text") { print(message + "\n") } else { list.push(self.pending, message) }
@@ -122,7 +122,13 @@ pub class ScriptedUi {
 	var pane = false    # tests set this to act as a screen with a right-hand page
 	var pages = []      # each time: what the right-hand page showed for every item
 	fn hasPane() { return self.pane }
-	fn split(items, title, body, start) {
+	var tracked = []    # each time: what the status box showed for every item
+	fn split(items, title, body, start, info = null) {
+		if (self.pane && info != null) {
+			var boxes = []
+			for (k in 0..len(items)) { list.push(boxes, info(k)) }
+			list.push(self.tracked, {title: title, boxes: boxes})
+		}
 		if (self.pane) {
 			var all = []
 			for (k in 0..len(items)) { list.push(all, body(k)) }
@@ -141,6 +147,14 @@ fn label(lib, d, id) {
 	var need = library.missingPrerequisites(lib, d, id)
 	var more = len(need) > 0 && st != "completed" ? "; do first: ${text.join(need, ", ")}" : ""
 	return display.line("[${tag}] ${l.title} (${id}, ${l.xp} XP${more})")
+}
+
+# The entry in the left panel, which is narrow: the page beside it already gives
+# the id, XP, status and prerequisites.
+fn shortLabel(lib, d, id) {
+	var st = library.lessonStatus(lib, d, id)
+	var tag = st == "completed" ? "[done] " : (st == "refresh" ? "[review] " : "")
+	return display.line(tag + lib.lessons[id].manifest.lesson.title)
 }
 
 pub class App {
@@ -202,7 +216,8 @@ pub class App {
 			var cont = next == null ? "Continue (every lesson is completed)" : "Continue: ${display.line(self.lib.lessons[next].manifest.lesson.title)}"
 			var items = [cont, "Learning paths", "Missions", "Practice",
 				"Progress", "Reference", "Settings", "Quit"]
-			var i = self.screen.split(items, "unixquest", fn(k) { return self.homePage(k, next) }, home)
+			var i = self.screen.split(items, "unixquest", fn(k) { return self.homePage(k, next) }, home,
+				fn(k) { return self.tracker(k == 0 && next != null ? {lesson: next} : null) })
 			if (i != null) { home = i }
 			if (i == null || i == 7) { self.screen.flush(true) ; return 0 }
 			if (i == 0) { if (next != null) { self.lessonScreen(next) } else { self.screen.say("Every lesson is completed. Pick one from Learning paths to review it.") } }
@@ -239,6 +254,41 @@ pub class App {
 	fn termList() {
 		if (self.terms == null) { self.terms = reference.entries(self.lib) }
 		return self.terms
+	}
+
+	# The status box under the menu: where the learner stands, then what the
+	# highlighted item would add. `focus` is {lesson: id}, {path: p} or null.
+	fn tracker(focus) {
+		var done = list.keys(self.data.lessons)
+		var xp = progress.xpTotal(self.data)
+		var r = achievements.rank(xp)
+		var awards = achievements.all(self.paths, done)
+		var got = 0
+		for (a in awards) { if (a.earned) { got += 1 } }
+		var out = ["${r.name}, ${xp} XP",
+			r.next == null ? "The highest rank" : "${r.needed} XP to ${r.next}",
+			"Awards: ${got} of ${len(awards)}", ""]
+		if (focus != null && focus["lesson"] != null) {
+			var id = focus.lesson
+			if (progress.isCompleted(self.data, id)) { return out + ["Done: no more XP to earn."] }
+			var g = achievements.gain(xp, self.paths, done, id, self.lib.lessons[id].manifest.lesson.xp)
+			list.push(out, "Completing this gives:")
+			list.push(out, "  +${g.xp} XP")
+			if (g.rank != null) { list.push(out, "  Rank: ${g.rank}") }
+			for (title in g.awards) { list.push(out, "  Award: ${display.line(title)}") }
+			return out
+		}
+		if (focus != null && focus["path"] != null) {
+			var left = 0
+			var worth = 0
+			for (id in focus.path.lessons) {
+				if (!progress.isCompleted(self.data, id)) { left += 1 ; worth += self.lib.lessons[id].manifest.lesson.xp }
+			}
+			if (left == 0) { return out + ["Path complete."] }
+			return out + ["Left in this path:", "  ${left} lesson(s), ${worth} XP", "  Award: ${display.line(focus.path.id == "missions" ? "Mission control" : "Path: ${focus.path.title}")}"]
+		}
+		for (a in awards) { if (!a.earned) { return out + ["Next award: ${display.line(a.title)}", "  ${display.line(a.how)}"] } }
+		return out + ["Every award earned."]
 	}
 
 	# How many of a path's lessons are completed.
@@ -320,7 +370,8 @@ pub class App {
 		list.push(items, "Back")
 		var sel = 0
 		while (true) {
-			var i = self.screen.split(items, "Practice: repeat a completed lesson (no extra XP)", fn(k) { return k < len(ids) ? self.lessonPage(ids[k]) : "Back to the main menu." }, sel)
+			var i = self.screen.split(items, "Practice: repeat a completed lesson (no extra XP)", fn(k) { return k < len(ids) ? self.lessonPage(ids[k]) : "Back to the main menu." }, sel,
+				fn(k) { return self.tracker(k < len(ids) ? {lesson: ids[k]} : null) })
 			if (i == null || i == len(ids)) { return }
 			sel = i
 			self.practice(self.lib.lessons[ids[i]])
@@ -344,9 +395,10 @@ pub class App {
 		while (true) {
 			self.reload()
 			var items = []
-			for (p in shown) { list.push(items, display.line("${p.title} (${self.pathDone(p)} of ${len(p.lessons)} completed)")) }
+			for (p in shown) { list.push(items, display.line("${p.title} (${self.pathDone(p)}/${len(p.lessons)})")) }
 			list.push(items, "Back")
-			var i = self.screen.split(items, "Learning paths", fn(k) { return k < len(shown) ? self.pathPage(shown[k]) : "Back to the main menu." }, sel)
+			var i = self.screen.split(items, "Learning paths", fn(k) { return k < len(shown) ? self.pathPage(shown[k]) : "Back to the main menu." }, sel,
+				fn(k) { return self.tracker(k < len(shown) ? {path: shown[k]} : null) })
 			if (i == null || i == len(shown)) { return }
 			sel = i
 			self.lessonsScreen(shown[i])
@@ -358,9 +410,11 @@ pub class App {
 		while (true) {
 			self.reload()
 			var items = []
-			for (id in p.lessons) { list.push(items, label(self.lib, self.data, id)) }
+			var pane = self.screen.hasPane()
+			for (id in p.lessons) { list.push(items, pane ? shortLabel(self.lib, self.data, id) : label(self.lib, self.data, id)) }
 			list.push(items, "Back")
-			var i = self.screen.split(items, display.line(p.title), fn(k) { return k < len(p.lessons) ? self.lessonPage(p.lessons[k]) : "Back to the list of paths." }, sel)
+			var i = self.screen.split(items, display.line(p.title), fn(k) { return k < len(p.lessons) ? self.lessonPage(p.lessons[k]) : "Back to the list of paths." }, sel,
+				fn(k) { return self.tracker(k < len(p.lessons) ? {lesson: p.lessons[k]} : null) })
 			if (i == null || i == len(p.lessons)) { return }
 			sel = i
 			self.lessonScreen(p.lessons[i])
@@ -398,7 +452,7 @@ pub class App {
 			var title = display.line("${l.title} (${id}) - ${st == "refresh" ? "review: lesson updated" : st}")
 			var items = ["Read the lesson", "Show a hint (${shown} of ${len(hints)} shown)", "Show the solution", "Practice lab", "Back"]
 			var pane = self.screen.hasPane()
-			var i = self.screen.split(items, title, page, sel)
+			var i = self.screen.split(items, title, page, sel, fn(k) { return self.tracker({lesson: id}) })
 			if (i == null || i == 4) { return }
 			sel = i
 			if (i == 0) { self.screen.view(lessonText, display.line(l.title)) }
@@ -475,7 +529,8 @@ pub class App {
 				if (k == 2) { return "# Reset the lab\n\nPut the files back exactly as the lesson started. Your saved progress is kept." }
 				return "# Leave the lab\n\nClose the lab. Anything you made in it is discarded; completed lessons stay completed."
 			}
-			var i = self.screen.split(items, "Practice lab: ${display.line(l.title)}", labPage, labSel)
+			var i = self.screen.split(items, "Practice lab: ${display.line(l.title)}", labPage, labSel,
+				fn(k) { return self.tracker({lesson: l.id}) })
 			if (i != null && i != 3) { labSel = i }
 			if (i == null || i == 3) {
 				if (s.state == "completed" || self.screen.confirmLeave("Leave the lab? Anything you made in it is discarded.")) { return }
@@ -535,7 +590,7 @@ pub class App {
 				if (k == 1) { return "# Erase all progress\n\nStart again from zero. The old file is kept as a backup first, and your lessons are not touched.\n\nYou are asked to confirm." }
 				return "Back to the main menu."
 			}
-			var i = self.screen.split(["Show my progress", "Erase all progress...", "Back"], "Progress", page, sel)
+			var i = self.screen.split(["Show my progress", "Erase all progress...", "Back"], "Progress", page, sel, fn(k) { return self.tracker(null) })
 			if (i == null || i == 2) { return }
 			sel = i
 			if (i == 0) { self.screen.view(summary, "Progress") }

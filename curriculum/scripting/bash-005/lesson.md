@@ -12,7 +12,7 @@
 
 ## Before you start
 
-Finish "Making decisions in a script". You need `if`, `[ ]` tests, `wc -c`, `exit`.
+Finish "Making decisions". You need `if`, `[ ]` tests, `wc -c`, `exit`.
 
 ## Words you will meet
 

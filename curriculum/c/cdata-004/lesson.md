@@ -9,7 +9,7 @@
 
 ## Before you start
 
-Finish "A linked list" and "Strings: arrays of characters". Every bucket is a list.
+Finish "A linked list" and "Strings". Every bucket is a list.
 
 ## Words you will meet
 

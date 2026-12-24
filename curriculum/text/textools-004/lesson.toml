@@ -2,7 +2,7 @@ schema_version = 1
 
 [lesson]
 id = "textools-004"
-title = "Columns with awk: sums, tests and totals"
+title = "Columns with awk"
 category = "text"
 revision = 1
 difficulty = 4

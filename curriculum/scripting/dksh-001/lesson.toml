@@ -2,7 +2,7 @@ schema_version = 3
 
 [lesson]
 id = "dksh-001"
-title = "Your first DKSH script"
+title = "First DKSH script"
 category = "scripting"
 revision = 1
 difficulty = 2

@@ -1,4 +1,4 @@
-# Testing your code with dksh --test
+# Testing with dksh
 
 ## What you will learn
 

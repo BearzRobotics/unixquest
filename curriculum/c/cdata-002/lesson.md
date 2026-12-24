@@ -10,7 +10,7 @@
 
 ## Before you start
 
-Finish "Memory on the heap" and "A stack in an array". You need `malloc`, `free`, structs and
+Finish "Memory on the heap" and "Array stack". You need `malloc`, `free`, structs and
 `->`.
 
 ## Words you will meet

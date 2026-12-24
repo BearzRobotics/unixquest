@@ -1,4 +1,4 @@
-# A menu for your script: the ui library
+# Script menus
 
 ## What you will learn
 
@@ -12,7 +12,7 @@
 
 ## Before you start
 
-Finish "Finding and fixing bugs". You need `while`, `if`/`else`, lists, `break` and
+Finish "Debugging". You need `while`, `if`/`else`, lists, `break` and
 `print`.
 
 ## Words you will meet

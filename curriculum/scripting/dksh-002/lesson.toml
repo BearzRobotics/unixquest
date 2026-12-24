@@ -2,7 +2,7 @@ schema_version = 3
 
 [lesson]
 id = "dksh-002"
-title = "Script arguments and options"
+title = "Arguments and options"
 category = "scripting"
 revision = 1
 difficulty = 2

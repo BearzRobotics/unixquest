@@ -1,4 +1,4 @@
-# A queue in a ring buffer
+# Ring buffer queue
 
 ## What you will learn
 
@@ -9,7 +9,7 @@
 
 ## Before you start
 
-Finish "A stack in an array". The queue uses the same ideas (an array, a counter, full and
+Finish "Array stack". The queue uses the same ideas (an array, a counter, full and
 empty checks).
 
 ## Words you will meet

@@ -1,4 +1,4 @@
-# Values, types and loops
+# Types and loops
 
 ## What you will learn
 
@@ -9,7 +9,7 @@
 
 ## Before you start
 
-Finish "Your first C program". You should be able to compile a file with `clang -o NAME FILE.c`
+Finish "First C program". You should be able to compile a file with `clang -o NAME FILE.c`
 and run it with `./NAME`.
 
 ## Words you will meet

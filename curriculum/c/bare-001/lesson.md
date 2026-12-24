@@ -1,4 +1,4 @@
-# Bare metal: C with no operating system
+# Bare metal C
 
 ## What you will learn
 

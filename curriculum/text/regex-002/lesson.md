@@ -1,4 +1,4 @@
-# Regular expressions: the extended kind
+# Extended regex
 
 ## What you will learn
 
@@ -8,7 +8,7 @@
 
 ## Before you start
 
-Finish "Regular expressions: the basic kind".
+Finish "Basic regex".
 
 ## Words you will meet
 

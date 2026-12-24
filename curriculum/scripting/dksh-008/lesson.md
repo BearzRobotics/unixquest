@@ -1,4 +1,4 @@
-# When things go wrong: try, catch, finally
+# try, catch, finally
 
 ## What you will learn
 
@@ -11,7 +11,7 @@
 
 ## Before you start
 
-Finish "Reading input and files". You need loops, `file.lines`, `int()` and `exit`.
+Finish "Reading input". You need loops, `file.lines`, `int()` and `exit`.
 
 ## Words you will meet
 

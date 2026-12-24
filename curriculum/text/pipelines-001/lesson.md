@@ -1,4 +1,4 @@
-# Chaining tools: pipelines, tee and xargs
+# Pipelines and xargs
 
 ## What you will learn
 
@@ -10,8 +10,7 @@
 
 ## Before you start
 
-Finish "Search inside files", "Columns: cut, tr and sorting by a field" and "Find and
-replace with sed". You should be comfortable with `grep`, `cut -d -f`, `sort`, `uniq`,
+Finish "Search inside files", "cut, tr and sort" and "Replace with sed". You should be comfortable with `grep`, `cut -d -f`, `sort`, `uniq`,
 `head`, `sed 's/old/new/'`, `>` and `|`.
 
 ## Words you will meet

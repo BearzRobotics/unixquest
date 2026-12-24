@@ -42,7 +42,7 @@ work. It must be the only argument, or follow `validate-content`. In any other
 position with extra arguments it is a usage error.
 
 **--version**
-: Print `unixquest VERSION` (currently `0.3.1`) and exit 0. It must be the
+: Print `unixquest VERSION` (currently `0.4.0`) and exit 0. It must be the
 only argument.
 
 **--content** *DIR*
@@ -92,6 +92,10 @@ reader closes with `q` or Escape.
 Progress is saved only after every objective of a lesson passes. XP is awarded
 once per lesson. Erasing progress needs a confirmation and keeps the old file as
 a backup.
+On a colour terminal at least 70 columns wide the menu has a page beside it. In
+windows of 15 rows or more, a status box under the menu of the home, path,
+lesson and progress screens shows your rank, XP and awards, and what the
+highlighted lesson or path would add.
 
 **doctor**
 : Checks this computer for what practice labs need and prints one line per

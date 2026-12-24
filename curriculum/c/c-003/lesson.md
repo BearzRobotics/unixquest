@@ -1,4 +1,4 @@
-# Functions, headers and separate files
+# Functions and headers
 
 ## What you will learn
 
@@ -9,7 +9,7 @@
 
 ## Before you start
 
-Finish "Values, types and loops". You should know `int`, `printf` and how to compile one file.
+Finish "Types and loops". You should know `int`, `printf` and how to compile one file.
 
 ## Words you will meet
 

@@ -2,7 +2,7 @@ schema_version = 3
 
 [lesson]
 id = "bash-010"
-title = "Stopping on failure: set -e"
+title = "Stopping on failure"
 category = "scripting"
 revision = 1
 difficulty = 4

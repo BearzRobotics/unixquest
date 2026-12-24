@@ -1,4 +1,4 @@
-# A stack in an array
+# Array stack
 
 ## What you will learn
 
@@ -9,7 +9,7 @@
 
 ## Before you start
 
-Finish "Functions, headers and separate files" and "Editing text with the edit editor". You need
+Finish "Functions and headers" and "The edit editor". You need
 to compile two `.c` files together and to change a file with an editor (or `sed`).
 
 ## Words you will meet

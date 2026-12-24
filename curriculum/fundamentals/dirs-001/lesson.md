@@ -1,4 +1,4 @@
-# Folders: make, remove and protect
+# Folders
 
 ## What you will learn
 

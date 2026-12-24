@@ -1,4 +1,4 @@
-# Columns with awk: sums, tests and totals
+# Columns with awk
 
 ## What you will learn
 
@@ -11,8 +11,7 @@
 
 ## Before you start
 
-Finish "Columns: cut, tr and sorting by a field" and "Chaining tools: pipelines, tee and
-xargs". You need `cut -d, -f`, `sort`, `|` and `>`.
+Finish "cut, tr and sort" and "Pipelines and xargs". You need `cut -d, -f`, `sort`, `|` and `>`.
 
 ## Words you will meet
 

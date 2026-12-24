@@ -2,7 +2,7 @@ schema_version = 1
 
 [lesson]
 id = "textools-002"
-title = "Columns: cut, tr and sorting by a field"
+title = "cut, tr and sort"
 category = "text"
 revision = 1
 difficulty = 3

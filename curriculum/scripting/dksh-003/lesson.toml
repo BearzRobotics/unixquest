@@ -2,7 +2,7 @@ schema_version = 3
 
 [lesson]
 id = "dksh-003"
-title = "Exit status: telling the shell how it went"
+title = "Exit status"
 category = "scripting"
 revision = 1
 difficulty = 3

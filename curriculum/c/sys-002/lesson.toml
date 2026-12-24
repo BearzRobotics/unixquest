@@ -2,7 +2,7 @@ schema_version = 1
 
 [lesson]
 id = "sys-002"
-title = "Raw system calls, with no C library"
+title = "Raw system calls"
 category = "c"
 revision = 1
 difficulty = 5

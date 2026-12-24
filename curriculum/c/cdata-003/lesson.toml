@@ -2,7 +2,7 @@ schema_version = 1
 
 [lesson]
 id = "cdata-003"
-title = "A queue in a ring buffer"
+title = "Ring buffer queue"
 category = "c"
 revision = 1
 difficulty = 4

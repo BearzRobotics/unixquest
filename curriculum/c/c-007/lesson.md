@@ -10,7 +10,7 @@
 
 ## Before you start
 
-Finish "Functions, headers and separate files". You can write functions and compile several files.
+Finish "Functions and headers". You can write functions and compile several files.
 
 ## Words you will meet
 

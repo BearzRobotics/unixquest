@@ -1,4 +1,4 @@
-# Regular expressions: the Perl kind
+# Perl regex
 
 ## What you will learn
 
@@ -8,7 +8,7 @@
 
 ## Before you start
 
-Finish "Regular expressions: the extended kind".
+Finish "Extended regex".
 
 ## Words you will meet
 

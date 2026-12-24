@@ -120,7 +120,7 @@ test "learning paths show counts and lessons with status words" {
 	t.app.run()
 	var paths = menuNamed(t.screen, "Learning paths")
 	var firstPath = toml.load("${CURRICULUM}/paths.toml").paths[0].lessons
-	assert(text.contains(paths.items[0], "Unix fundamentals (0 of ${len(firstPath)} completed)"), "${paths.items}")
+	assert(text.contains(paths.items[0], "Unix fundamentals (0/${len(firstPath)})"), "${paths.items}")
 	var lessons = menuNamed(t.screen, "Unix fundamentals")
 	assert(text.contains(lessons.items[0], "[new] Your first command (first-steps-001, 25 XP)"), lessons.items[0])
 	assert(text.contains(lessons.items[1], "do first: first-steps-001"), lessons.items[1])
@@ -458,6 +458,21 @@ test "every list of lessons has a page for each item, and the shell question has
 	var lessons = null
 	for (i in 0..len(screen.shown)) { if (screen.shown[i].title == "Unix fundamentals") { lessons = screen.pages[i] } }
 	assert(lessons != null && len(lessons) > 5)
+	# The panel is narrow: its entries are the title alone, not id and XP.
+	for (i in 0..len(screen.shown)) { if (screen.shown[i].title == "Unix fundamentals") { assert(screen.shown[i].items[0] == "Your first command", screen.shown[i].items[0]) } }
 	assert(text.contains(lessons[0], "What is checked") && text.contains(lessons[0], "Press Enter to open it"), lessons[0])
 	assert(text.contains(screen.pages[1][0], "completed") && text.contains(screen.pages[1][0], "Press Enter to choose a lesson"), screen.pages[1][0])
+}
+
+test "the status box shows XP, rank and awards, and what completing the lesson would give" {
+	var screen = tui.ScriptedUi()
+	screen.pane = true
+	screen.answers = ["Learning paths", "Unix fundamentals", null, null, "Quit"]
+	var a = tui.App(screen, CURRICULUM, backend.UnavailableBackend(), store(), path.join(file.tempDir(), "cfg"))
+	a.run()
+	var boxes = null
+	for (s in screen.tracked) { if (s.title == "Unix fundamentals") { boxes = s.boxes } }
+	var first = text.join(boxes[0], "\n")
+	assert(text.contains(first, "Apprentice, 0 XP") && text.contains(first, "400 XP to Operator"), first)
+	assert(text.contains(first, "Completing this gives:\n  +25 XP\n  Award: First steps"), first)
 }

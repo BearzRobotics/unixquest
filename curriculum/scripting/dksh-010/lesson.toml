@@ -2,7 +2,7 @@ schema_version = 3
 
 [lesson]
 id = "dksh-010"
-title = "Finding and fixing bugs"
+title = "Debugging"
 category = "scripting"
 revision = 1
 difficulty = 3

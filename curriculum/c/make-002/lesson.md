@@ -1,4 +1,4 @@
-# Make: variables, pattern rules and dependencies
+# Make pattern rules
 
 ## What you will learn
 
@@ -9,7 +9,7 @@
 
 ## Before you start
 
-Finish "Make: build only what changed". You can read a Makefile with rules, targets,
+Finish "Make basics". You can read a Makefile with rules, targets,
 prerequisites and recipes.
 
 ## Words you will meet

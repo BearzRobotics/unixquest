@@ -1,4 +1,4 @@
-# Sort out a messy folder
+# Sort a messy folder
 
 ## What you will learn
 

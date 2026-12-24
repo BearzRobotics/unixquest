@@ -2,7 +2,7 @@ schema_version = 2
 
 [lesson]
 id = "organize-001"
-title = "Sort out a messy folder"
+title = "Sort a messy folder"
 category = "fundamentals"
 revision = 1
 difficulty = 2

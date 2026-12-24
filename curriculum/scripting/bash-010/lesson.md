@@ -1,4 +1,4 @@
-# Stopping on failure: set -e
+# Stopping on failure
 
 ## What you will learn
 
@@ -10,7 +10,7 @@
 
 ## Before you start
 
-Finish "Finding and fixing bugs" and "Columns with awk". You know exit statuses and `if`.
+Finish "Debugging" and "Columns with awk". You know exit statuses and `if`.
 
 ## Words you will meet
 
@@ -35,7 +35,7 @@ That can hide trouble: if `cd build` fails, the next `rm -rf *` runs in the wron
  rm -f *      -> runs anyway!         (rm never runs)
 ```
 
-DKSH is strict by default (see "Exit status" and "When a command fails on purpose"). In Bash you
+DKSH is strict by default (see "Exit status" and "Expected failures"). In Bash you
 choose it. Both stop when `grep -c` finds no match, because `grep -c` exits 1 for a zero count.
 
 `set -e` has exceptions: a failure is **not** fatal in an `if` condition, on the left of
