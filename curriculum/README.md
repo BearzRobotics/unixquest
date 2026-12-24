@@ -45,7 +45,7 @@ redirection-001, find-001, then permissions-001 and -002.
 | grep-001 | Search inside files | viewing-001 | bash, dksh | draft; grep -i, -v, -c, -rl (checked with ugrep 7.8 as grep) |
 | regex-001 | Regular expressions: the basic kind | grep-001 | bash, dksh | draft; BRE with grep and sed (checked with GNU grep 3.12, sed 4.9) |
 | regex-002 | Regular expressions: the extended kind | regex-001 | bash, dksh | draft; grep -E and sed -E |
-| regex-003 | Regular expressions: the Perl kind | regex-002 | bash, dksh | draft; needs perl; -ne, -pe, lookahead, backreferences |
+| regex-003 | Regular expressions: the Perl kind | regex-002 | bash, dksh | draft; grep -P and -o, lookahead, backreferences |
 | textools-002 | Columns: cut, tr and sorting by a field | textools-001 | bash, dksh | draft; cut -d -f, tr, sort -t -k -n -r (checked with GNU coreutils) |
 | textools-003 | Find and replace with sed | textools-001 | bash, dksh | draft; `s///`, `g`, `d`, `-n p`, `-i` (checked with GNU sed) |
 | pipelines-001 | Chaining tools: pipelines, tee and xargs | grep-001, textools-002, textools-003 | bash, dksh | draft; `uniq -c`, `tee`, `xargs -n` (checked with GNU coreutils; ties in `sort -rn` are not relied on) |

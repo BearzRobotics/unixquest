@@ -16,7 +16,6 @@ backend = "bubblewrap"
 profile = "generic-linux"
 network = false
 root = false
-requires = ["perl"]
 
 [[fixtures]]
 source = "animals.txt"

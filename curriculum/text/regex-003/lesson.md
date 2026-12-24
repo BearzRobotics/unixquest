@@ -8,8 +8,7 @@
 
 ## Before you start
 
-Finish "Regular expressions: the extended kind". This lesson uses the program
-`perl`.
+Finish "Regular expressions: the extended kind".
 
 ## Words you will meet
 
@@ -41,10 +40,9 @@ one stops at the second quote mark.
 | `(?!x)` | only if `x` does not come next |
 | `\1` | the text of group 1 again |
 
-Two forms of `perl` are enough here:
-
-- `perl -ne 'print if /PATTERN/' FILE` prints matching lines, like `grep`.
-- `perl -pe 's/PATTERN/NEW/g' FILE` changes text, like `sed`.
+You do not need the Perl language for this. `grep -P` reads Perl-style
+patterns. Add `-o` to print only the part that matched, not the whole line.
+`\K` means "match what came before, but leave it out of the result".
 
 ## Strengths and weaknesses
 
@@ -52,17 +50,24 @@ Two forms of `perl` are enough here:
 | --- | --- | --- |
 | Basic | works everywhere; `+ ( \|` are plain text | backslashes; no standard "one or more" or "or" |
 | Extended | readable; standard in `grep -E`, `sed -E`, `awk` | no `\d`, lazy repeat or lookahead |
-| Perl | short forms, lazy repeat, lookahead, backreferences | needs Perl or another engine; not in `sed` or `awk`; some patterns run very slowly |
+| Perl | short forms, lazy repeat, lookahead, backreferences | not in `sed` or `awk`; `grep -P` is a GNU extra; some patterns are very slow |
 
 Use the simplest style that does the job: it works in more places.
 
-**A warning about speed.** Perl tries one choice after another. A pattern such
-as `(a+)+$` can take practically forever on a long line that does not match.
-Do not run patterns from people you do not trust.
+**A warning about speed.** A Perl-style engine tries one choice after another.
+A pattern such as `(a+)+$` on a long line that does not match can take a very
+long time, or make the program give up with an error. Do not run patterns from
+people you do not trust.
 
-"Perl-style" differs from tool to tool. `grep -P` is close to Perl but is a GNU
-extra that many systems lack. DKSH's `regex` knows `\d`, `\b` and `*?`, but has
-no lookahead or backreferences; in exchange it is never very slow.
+"Perl-style" differs from tool to tool. Many languages use something close to
+it. DKSH's `regex` knows `\d`, `\b` and `*?`, but has no lookahead or
+backreferences; in exchange it is never very slow. It can also change text,
+which `grep` cannot:
+
+```text
+var date = regex('(\d+)/(\d+)')
+print(date.replace("31/12", '$2-$1'))     # prints 12-31
+```
 
 ## Walkthrough
 
@@ -75,14 +80,14 @@ $ printf 'id 42 ok\nid x7 bad\ntag <a> <b>\n' > demo.txt
 **Step 2.** `\d+` is one or more digits, and `\b` keeps `x7` out:
 
 ```console
-$ perl -ne 'print if /\b\d+\b/' demo.txt
+$ grep -P '\b\d+\b' demo.txt
 id 42 ok
 ```
 
-**Step 3.** Parentheses capture, and `$1` is the captured text:
+**Step 3.** `-o` prints only the match, and `\K` drops the `id ` before it:
 
 ```console
-$ perl -ne 'print "$1\n" if /id (\w+)/' demo.txt
+$ grep -oP 'id \K\w+' demo.txt
 42
 x7
 ```
@@ -90,17 +95,17 @@ x7
 **Step 4.** Greedy takes as much as it can, lazy as little:
 
 ```console
-$ perl -ne 'print "$1\n" if /<(.*)>/' demo.txt
-a> <b
-$ perl -ne 'print "$1\n" if /<(.*?)>/' demo.txt
-a
+$ grep -oP '<.*>' demo.txt
+<a> <b>
+$ grep -oP '<.*?>' demo.txt
+<a>
+<b>
 ```
 
-**Step 5.** `/g` with `while` finds every match, and `$&` is the matched text.
-`(?=%)` requires a `%` next but does not include it:
+**Step 5.** `(?=%)` requires a `%` next but does not include it:
 
 ```console
-$ echo '5% of 80, then 10%' | perl -ne 'print "$&\n" while /\d+(?=%)/g'
+$ echo '5% of 80, then 10%' | grep -oP '\d+(?=%)'
 5
 10
 ```
@@ -108,7 +113,7 @@ $ echo '5% of 80, then 10%' | perl -ne 'print "$&\n" while /\d+(?=%)/g'
 **Step 6.** `\1` matches the same text again, here a doubled letter:
 
 ```console
-$ printf 'book\nbark\n' | perl -ne 'print if /(\w)\1/'
+$ printf 'book\nbark\n' | grep -P '(\w)\1'
 book
 ```
 
@@ -130,8 +135,9 @@ Then validate. Each file is compared exactly.
 - **`concatenate` appears.** Put `\b` on both sides of `cat`.
 - **`this is fine` appears in `doubled.txt`.** The `is` inside `this` matched.
   Put `\b` before the group and after `\1`.
-- **All the numbers come out on one line.** Print `"$&\n"`, with the `\n`.
-- **`perl: command not found`.** Perl is not installed on this computer.
+- **Whole lines come out when you wanted only a part.** Add `-o`.
+- **`grep` says `-P` is not supported.** That `grep` was built without it, or is
+  not GNU `grep`.
 
 ## How to know it worked
 
@@ -140,4 +146,5 @@ two.
 
 ## Going further
 
-`man perlre` describes every feature where the manual is installed.
+`man grep` describes `-P`, and `man pcre2pattern` every feature, where those
+manuals are installed.
